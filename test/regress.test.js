@@ -84,3 +84,4 @@ test('SPAN source direction can be retyped or completed', () => {
   for (const c of ['monitor session 1 source interface g1/0/2', 'no monitor session 1 source interface g1/0/1;monitor session 1 source interface g1/0/1 rx']) assert.match(solved('span', { sw1: c }), /F/, c);
 });
 test('CoPP ACL may name the router address', () => assert.equal(solved('copp', { r1: 'no ip access-list extended ACL-SSH;ip access-list extended ACL-SSH;permit tcp any host 10.1.99.1 eq 22' }), 'PPPP'));
+test('SPAN sources can be removed by direction', () => { const x = 'monitor session 1 source interface g1/0/2'; for (const c of [`${x} both;no ${x} both`, `${x} rx;${x} tx;no ${x} rx;no ${x} tx`, `${x};no ${x}`]) assert.equal(solved('span', { sw1: c }), 'PPPPP', c); assert.match(solved('span', { sw1: `${x};no ${x} rx` }), /F/); });

@@ -5,11 +5,12 @@ export const dayToDate = n => new Date(n * 864e5).toISOString().slice(0, 10), da
 const fresh = () => ({ v: 1, start: today(), exam: today() + 30, q: {}, lab: {}, exams: [], days: {}, zh: true, running: null });
 let S = null, last = null, warned = false; const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
 const FAR = 730; // an exam date further away than this is a typing error
-// Keeps what is about to be replaced, unless there is nothing in it.
-const aside = () => { if (!S || !(Object.keys(S.q).length || Object.keys(S.lab).length || S.exams.length)) return; try { if (S) localStorage.setItem(KEY + '-before', JSON.stringify(S)); } catch { /* no room for a copy */ } };
+export const repair = v => { const t = today(); if (v && typeof v === 'object') { if (int(v.start) && v.start > t + 1) v.start = t; if (int(v.exam) && v.exam > t + FAR) v.exam = t + 30; } return v; };
+// Keeps what is about to be replaced, unless there is nothing in it or the copy already kept holds more.
+const aside = () => { if (!S || !(Object.keys(S.q).length || Object.keys(S.lab).length || S.exams.length)) return; const n = v => Object.keys(v?.q || {}).length; if (n(store.old) > n(S)) return; try { if (S) localStorage.setItem(KEY + '-before', JSON.stringify(S)); } catch { /* no room for a copy */ } };
 export const store = {
   onFail: null, onSync: null,
-  load() { last = read(); let v = null; try { v = JSON.parse(last); } catch { /* handled below */ } if (v && typeof v === 'object') { const t = today(); if (int(v.start) && v.start > t + 1) v.start = t; if (int(v.exam) && v.exam > t + FAR) v.exam = t + 30; } if (last && !valid(v)) { try { localStorage.setItem(KEY + '-damaged', last); } catch { /* no room for a copy */ } v = null; } S = { ...fresh(), ...v }; return S; },
+  load() { last = read(); let v = null; try { v = JSON.parse(last); } catch { /* handled below */ } repair(v); if (last && !valid(v)) { try { localStorage.setItem(KEY + '-damaged', last); } catch { /* no room for a copy */ } v = null; } S = { ...fresh(), ...v }; return S; },
   get s() { return S || this.load(); },
   save() { const t = JSON.stringify(S); try { localStorage.setItem(KEY, t); last = t; } catch { if (!warned) { warned = true; this.onFail?.(); } } },
   // Another tab may have written since: take its version first, but keep the exam object that a view may be holding.
@@ -29,7 +30,7 @@ export const store = {
   unguess(n) { this.sync(); const r = S.q[n]; if (r) { r.s = 1; r.due = today() + 1; r.wrong = r.pw || 0; this.save(); } },
   lab(id, v) { this.sync(); S.lab[id] = { ...S.lab[id], ...v }; this.save(); },
   export() { return JSON.stringify(S, null, 1); },
-  import(text, known) { const v = JSON.parse(text); if (!valid(v)) throw Error('format'); for (const n of Object.keys(v.q)) if (!known(+n)) delete v.q[n]; if (v.running && !v.running.list.every(known)) v.running = null; aside(); S = { ...fresh(), ...v }; this.save(); },
+  import(text, known) { const v = repair(JSON.parse(text)); if (!valid(v)) throw Error('format'); for (const n of Object.keys(v.q)) if (!known(+n)) delete v.q[n]; if (v.running && !v.running.list.every(known)) v.running = null; aside(); S = { ...fresh(), ...v }; this.save(); },
   reset() { aside(); S = fresh(); this.save(); },
   // What was replaced last by a restore or a reset can be brought back once.
   get old() { let v = null; try { v = JSON.parse(localStorage.getItem(KEY + '-before')); } catch { /* none */ } return valid(v) ? v : null; },
