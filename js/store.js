@@ -6,8 +6,10 @@ const fresh = () => ({ v: 1, start: today(), exam: today() + 30, q: {}, lab: {},
 let S = null, last = null, warned = false; const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
 const FAR = 730; // an exam date further away than this is a typing error
 export const repair = v => { const t = today(); if (v && typeof v === 'object') { if (int(v.start) && v.start > t + 1) v.start = t; if (int(v.exam) && v.exam > t + FAR) v.exam = t + 30; } return v; };
-// Keeps what is about to be replaced, unless there is nothing in it or the copy already kept holds more.
-const aside = () => { if (!S || !(Object.keys(S.q).length || Object.keys(S.lab).length || S.exams.length)) return; const n = v => Object.keys(v?.q || {}).length; if (n(store.old) > n(S)) return; try { if (S) localStorage.setItem(KEY + '-before', JSON.stringify(S)); } catch { /* no room for a copy */ } };
+// Before a restore or a reset, the current state joins the last three that were replaced. An empty state is not worth keeping.
+const OLD = KEY + '-replaced', olds = () => { let l = null; try { l = JSON.parse(localStorage.getItem(OLD)); } catch { /* none */ } return Array.isArray(l) ? l.filter(x => int(x?.at) && valid(x.s)) : []; };
+const keepOlds = l => { for (let k = Math.min(3, l.length); k >= 0; k--) try { localStorage.setItem(OLD, JSON.stringify(l.slice(0, k))); return; } catch { /* no room: keep fewer */ } };
+const aside = (l = olds()) => { if (S && (Object.keys(S.q).length || Object.keys(S.lab).length || S.exams.length)) l = [{ at: Date.now(), s: S }, ...l]; keepOlds(l); };
 export const store = {
   onFail: null, onSync: null,
   load() { last = read(); let v = null; try { v = JSON.parse(last); } catch { /* handled below */ } repair(v); if (last && !valid(v)) { try { localStorage.setItem(KEY + '-damaged', last); } catch { /* no room for a copy */ } v = null; } S = { ...fresh(), ...v }; return S; },
@@ -32,9 +34,9 @@ export const store = {
   export() { return JSON.stringify(S, null, 1); },
   import(text, known) { const v = repair(JSON.parse(text)); if (!valid(v)) throw Error('format'); for (const n of Object.keys(v.q)) if (!known(+n)) delete v.q[n]; if (v.running && !v.running.list.every(known)) v.running = null; aside(); S = { ...fresh(), ...v }; this.save(); },
   reset() { aside(); S = fresh(); this.save(); },
-  // What was replaced last by a restore or a reset can be brought back once.
-  get old() { let v = null; try { v = JSON.parse(localStorage.getItem(KEY + '-before')); } catch { /* none */ } return valid(v) ? v : null; },
-  undo() { const v = this.old; if (!v) return; aside(); S = { ...fresh(), ...v }; this.save(); },
+  get replaced() { return olds().map(x => ({ at: x.at, q: Object.keys(x.s.q).length, lab: Object.values(x.s.lab || {}).filter(l => l.done).length, exams: (x.s.exams || []).length })); },
+  // Swaps the state replaced at that moment with the current one.
+  undo(at) { const l = olds(), x = l.find(o => o.at === at); if (!x) return false; aside(l.filter(o => o !== x)); S = { ...fresh(), ...repair(x.s) }; this.save(); return true; },
 };
 const lastLook = n => S.exam - 1 - n % 4;
 globalThis.addEventListener?.('storage', e => { if (e.key === KEY && store.sync()) store.onSync?.(); });
