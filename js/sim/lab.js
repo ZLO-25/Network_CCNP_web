@@ -81,3 +81,15 @@ export function helpers(net) {
     acl: (id, name, pkt) => { const R = parseAcl(D(id), name); return R ? aclCheck(R, pkt)?.act === 'permit' : null; },
   };
 }
+
+// ---------- Guided run ----------
+// The solution as [device, line] pairs.
+export const steps = lab => lab.solution.flatMap(([d, t]) => t.split('\n').map(x => x.trim()).filter(Boolean).map(c => [d, c]));
+// Where a console is: its modes and the block it is in.
+export const spot = s => s.stack.join('/') + '|' + (s.ctx?.many || [s.ctx?.h || '']).join() + (/pclass|police/.test(s.stack) ? '|' + s.cls : '');
+// For every line of the solution: the place it must be typed in, and the lines that lead there from the exec prompt.
+export function places(lab) {
+  const run = new LabRun(lab), at = new Map(), out = [];
+  for (const [d, c] of steps(lab)) { const s = run.session(d), was = spot(s), way = at.get(d) || []; out.push({ spot: was, way }); run.exec(d, c); const n = s.stack.length; if (spot(s) !== was) at.set(d, /^(exit.*|end)$/.test(c) || (n === 2 && way.length) ? way.slice(0, n - 1) : [...way.slice(0, Math.max(0, n - 2)), c]); }
+  return out;
+}
