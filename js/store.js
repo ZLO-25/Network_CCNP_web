@@ -4,10 +4,12 @@ export const today = (t = Date.now()) => { const d = new Date(t); return Math.fl
 export const dayToDate = n => new Date(n * 864e5).toISOString().slice(0, 10), dateToDay = s => Math.floor(Date.parse(s) / 864e5);
 const fresh = () => ({ v: 1, start: today(), exam: today() + 30, q: {}, lab: {}, exams: [], days: {}, zh: true, running: null });
 let S = null, last = null, warned = false; const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
-const aside = () => { try { if (S) localStorage.setItem(KEY + '-before', JSON.stringify(S)); } catch { /* no room for a copy */ } };
+const FAR = 730; // an exam date further away than this is a typing error
+// Keeps what is about to be replaced, unless there is nothing in it.
+const aside = () => { if (!S || !(Object.keys(S.q).length || Object.keys(S.lab).length || S.exams.length)) return; try { if (S) localStorage.setItem(KEY + '-before', JSON.stringify(S)); } catch { /* no room for a copy */ } };
 export const store = {
   onFail: null, onSync: null,
-  load() { last = read(); let v = null; try { v = JSON.parse(last); } catch { /* handled below */ } if (last && !valid(v)) { try { localStorage.setItem(KEY + '-damaged', last); } catch { /* no room for a copy */ } v = null; } S = { ...fresh(), ...v }; return S; },
+  load() { last = read(); let v = null; try { v = JSON.parse(last); } catch { /* handled below */ } if (v && typeof v === 'object') { const t = today(); if (int(v.start) && v.start > t + 1) v.start = t; if (int(v.exam) && v.exam > t + FAR) v.exam = t + 30; } if (last && !valid(v)) { try { localStorage.setItem(KEY + '-damaged', last); } catch { /* no room for a copy */ } v = null; } S = { ...fresh(), ...v }; return S; },
   get s() { return S || this.load(); },
   save() { const t = JSON.stringify(S); try { localStorage.setItem(KEY, t); last = t; } catch { if (!warned) { warned = true; this.onFail?.(); } } },
   // Another tab may have written since: take its version first, but keep the exam object that a view may be holding.
@@ -21,7 +23,9 @@ export const store = {
     r.day = t; const d = S.days[t] ||= { n: 0, ok: 0 }; d.n++; if (ok) d.ok++; this.save();
   },
   // A new exam date moves the last look at missed questions with it.
-  setExam(d) { this.sync(); const t = today(); S.exam = d; if (S.start > d) S.start = t; for (const [n, r] of Object.entries(S.q)) if (r.bad && r.due >= d) r.due = Math.max(t, lastLook(+n)); this.save(); },
+  setExam(d) { const t = today(); if (!(d >= t && d <= t + FAR)) return false; this.sync(); S.exam = d; if (S.start > d) S.start = t; for (const [n, r] of Object.entries(S.q)) if (r.bad && r.due >= d) r.due = Math.max(t, lastLook(+n)); this.save(); return true; },
+  // After a corrected answer key, saved answers are judged again: right(n, answer)
+  recheck(right) { let k = 0; for (const [n, r] of Object.entries(S.q)) { if (!r.ans) continue; const ok = right(+n, r.ans); if (ok === null || ok === !!r.last) continue; k++; if (ok) { r.last = 1; continue; } Object.assign(r, { last: 0, s: 0, wrong: 1, due: today(), bad: r.bad + 1, ok: Math.max(0, r.ok - 1) }); } if (k) this.save(); return k; },
   unguess(n) { this.sync(); const r = S.q[n]; if (r) { r.s = 1; r.due = today() + 1; r.wrong = r.pw || 0; this.save(); } },
   lab(id, v) { this.sync(); S.lab[id] = { ...S.lab[id], ...v }; this.save(); },
   export() { return JSON.stringify(S, null, 1); },
@@ -62,9 +66,9 @@ export class Plan {
     const p = this.pri.filter(n => !done(n)), r = this.rest.filter(n => !done(n)); const stage = p.length ? 1 : r.length && t < end2 ? 2 : 3;
     const list = stage === 1 ? p : stage === 2 ? r : []; const did = stage === 1 ? doneToday(this.pri) : stage === 2 ? doneToday(this.rest) : 0;
     // The day stage 1 ends is done: stage 2 starts the next day.
-    const rest = stage === 2 && doneToday(this.pri), all = list.length + did, over = d => Math.ceil(all / Math.max(1, d - t));
+    const p1 = stage === 2 ? doneToday(this.pri) : 0, rest = t < end1 ? p1 : 0, all = list.length + did, over = d => Math.ceil(all / Math.max(1, d - t));
     // Behind schedule, priority questions may run into the second half; bonus questions are capped and the lowest ranked ones are left out.
-    const quota = rest ? rest + did : !list.length ? did : stage === 1 ? Math.min(MAX, over(end1), Math.max(30, over(end2))) : Math.min(MAX, over(end2)), need = rest ? 0 : Math.min(list.length, Math.max(0, quota - did));
+    const quota = rest ? rest + did : !list.length ? did : stage === 1 ? Math.min(MAX, over(end1), Math.max(30, over(end2))) : Math.min(MAX, over(end2)), need = rest ? 0 : Math.min(list.length, Math.max(0, quota - did - (rest ? 0 : p1)));
     const skip = stage === 2 ? Math.max(0, all - MAX * (end2 - t)) : 0;
     // Take whole tickets in order until today's quota is met.
     const tickets = []; let n = 0; for (const c of this.bank.concepts) { if (n >= need) break; const q = c.q.filter(x => list.includes(x)); if (q.length) { const take = q.slice(0, Math.max(2, need - n)); tickets.push({ c, q: take }); n += take.length; } }

@@ -12,7 +12,7 @@ export function question(q, { bank, mode = 'learn', answer = null, reveal = fals
   // A saved answer may name items that no longer exist after a data update.
   if (answer && q.ty === 'drag') answer = Object.fromEntries(q.drag.targets.map(t => [t.id, (Array.isArray(answer[t.id]) ? answer[t.id] : []).filter(i => q.drag.items.some(x => x.id === i))]));
   // Options are all shown in one font, so that the font gives nothing away.
-  const mixed = q.op && new Set(q.op.map(o => /<code>/.test(o.h))).size > 1, flat = h => mixed ? h.replace(/<\/?code>/g, '') : h;
+  const mixed = q.op && ['h', 'z'].some(k => new Set(q.op.map(o => /<code>/.test(o[k] || ''))).size > 1), flat = h => mixed ? h.replace(/<\/?code>/g, '') : h;
   let a = answer ? structuredClone(answer) : q.ty === 'drag' ? {} : [], graded = false, held = null;
   const pics = l => (l || []).map(f => `<button class="pic" data-img="${esc(f)}" aria-label="放大附圖"><span>解密圖片中…</span></button>`).join('');
   const root = el(`<article class="q" tabindex="-1"><header><span class="qn">Q${q.n}</span>${mode === 'learn' ? `<span>${DOM[q.d].split(' ')[0]}</span><span>${esc(q.t.join('、'))}</span>` : ''}${q.p && mode === 'learn' ? '<span class="pri">優先題</span>' : ''}<span class="kind">${{ single: '單選', multi: `複選，選 ${q.a?.length} 項`, drag: '配對' }[q.ty]}</span></header>

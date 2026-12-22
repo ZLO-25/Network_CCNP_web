@@ -242,6 +242,7 @@ export class Net {
       const r = this.route(st, d, p.dst, vrf); if (!r) return { ok: false, why: inIf ? 'unreach' : 'noroute', at: d.id, path }; const h = r.hop[0]; let outIf = st.ifBy.get(d.id + '|' + h.n); if (!outIf?.up) return { ok: false, why: 'unreach', at: d.id, path };
       if (h.glob || outIf.vrf !== vrf) vrf = outIf.vrf; if (inIf && !inIf.pc && (d.iface(inIf.n) || []).includes('ip nat inside') && (d.iface(outIf.n) || []).includes('ip nat outside')) { p = this.natOut(st, d, p); if (!p) return { ok: false, why: 'nat', at: d.id, path }; }
       if (inIf && !this.acl(d, outIf.n, 'out', p)) return { ok: false, why: 'acl', at: d.id, path };
+      if (inIf && !inIf.pc && !this.still) this.flow(d, outIf.n, 'output', p);
       if (/^Tunnel/.test(outIf.n)) { const j = this.seg(st, outIf)[0]; if (!j) return { ok: false, why: 'timeout', at: d.id, path }; path.push({ tun: 1 }); d = j.d; inIf = j; vrf = j.vrf; continue; }
       const nh = h.ip && isIp(h.ip) && r.proto !== 'C' ? h.ip : p.dst; const o = this.owner(st, outIf.dom, nh === p.dst ? nh : this.onlink(st, d, nh, outIf), d); if (!o) return { ok: false, why: 'timeout', at: d.id, path }; d = o.d; inIf = o; vrf = o.vrf; }
     return { ok: false, why: 'loop', path };

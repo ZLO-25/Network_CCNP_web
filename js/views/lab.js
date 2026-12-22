@@ -12,6 +12,7 @@ export function labList(v, ctx) {
   v.innerHTML = `<div class="page"><h1>LAB</h1><p class="lead">每個 LAB 都是一個壞掉或沒設定完的網路。用真實的 IOS 指令修好它，系統會自動檢查目標。</p><div class="grid3">${[...LABS].sort((a, b) => first(a) - first(b)).map(l => `<a class="labc ${store.s.lab[l.id]?.done ? 'done' : ''}" href="#/lab/${l.id}"><b>${esc(l.title)}</b><span class="en" lang="en">${esc(l.en)}</span><small>${LV[l.level]}・約 ${l.min} 分鐘${store.s.lab[l.id]?.done ? `・已完成${store.s.lab[l.id].helped ? '（看過解答）' : ''}` : ''}</small></a>`).join('')}</div></div>`;
 }
 const KEPT = new Map(); // labs left half way, until the page is reloaded
+export const forget = () => KEPT.clear();
 const KIND = { sw: 'sw', rt: 'rt' };
 export function labView(v, ctx, id) {
   const lab = labById[id]; if (!lab) return ctx.replace('#/labs'); const was = KEPT.get(id); let run = was?.run || new LabRun(lab), cv, term, cur = null, helped = !!was?.helped, won = !!was?.won; const t0 = Date.now();

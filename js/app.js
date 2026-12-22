@@ -1,6 +1,7 @@
 import { el, $, $$, esc, toast } from './ui.js';
 import { unlock, resume, lock, loadBank } from './crypto.js';
 import { store, Plan } from './store.js';
+import { isRight } from './quiz.js';
 import { mapView } from './views/map.js';
 import { ticketView, ticketList } from './views/ticket.js';
 import { labList, labView } from './views/lab.js';
@@ -18,7 +19,7 @@ function login(msg = '') {
   const f = $(app, 'form'); $(f, 'input').focus(); f.onsubmit = async e => { e.preventDefault(); const b = $(f, 'button'), er = $(f, '.err'); if (!window.crypto?.subtle) { er.textContent = '瀏覽器只允許在 https 網址解密，請用正式網址開啟。'; return; } b.disabled = true; b.textContent = '解密中…'; er.textContent = ''; try { await unlock(f.password.value, f.keep.checked); await start(); } catch (x) { er.textContent = x.message === 'password' ? '密碼不對。大小寫與連字號都要一樣。' : `讀不到題庫檔案（${x.message}）。請檢查網路後重試。`; b.disabled = false; b.textContent = '登入'; f.password.select(); } };
 }
 async function start() {
-  ctx.bank = await loadBank(); store.load(); store.save(); ctx.plan = new Plan(ctx.bank);
+  ctx.bank = await loadBank(); store.load(); ctx.plan = new Plan(ctx.bank); store.recheck((n, a) => { const q = ctx.plan.byN.get(n); return q ? isRight(q, a) : null; }); store.save();
   app.innerHTML = `<header class="bar"><a class="brand" href="#/map"><i></i>NOC 值班台</a><nav aria-label="主選單">${NAV.map(([k, t]) => `<a href="#/${k}" data-k="${k}">${t}<em></em></a>`).join('')}</nav><div class="stat"></div><button class="btn sm" data-zh></button><button class="btn sm" data-lock>鎖定</button></header><main id="view" tabindex="-1"></main>`;
   $(app, '[data-lock]').onclick = lock; const z = $(app, '[data-zh]'), zh = ctx.zh = () => { z.textContent = store.s.zh ? '隱藏中文' : '顯示中文'; document.body.classList.toggle('no-zh', !store.s.zh); }; zh(); z.onclick = () => { store.s.zh = !store.s.zh; store.save(); zh(); };
   store.onFail = () => toast('瀏覽器存不下進度。請到「設定」下載備份，並清出空間。', 'bad'); store.onSync = () => { zh(); bar(); ctx.synced?.(); };

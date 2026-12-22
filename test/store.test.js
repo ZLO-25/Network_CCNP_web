@@ -34,3 +34,9 @@ test('falling behind never asks for an impossible day', async () => {
 test('due questions: missed first, then priority', () => { store.reset(); const plan = big(); for (const n of [10, 1, 480]) store.record(n, true); store.record(9, false); for (const r of Object.values(store.s.q)) r.due = t; assert.deepEqual(plan.due(), [9, 1, 10, 480]); });
 test('moving the exam earlier pulls missed questions in', () => { store.reset(); store.record(4, false); store.s.q[4].due = t + 15; store.setExam(t + 12); assert.ok(store.s.q[4].due < t + 12); store.setExam(t); assert.equal(store.s.q[4].due, t); });
 test('a reset or restore can be undone', () => { store.reset(); store.record(7, true); store.reset(); assert.deepEqual(store.s.q, {}); store.undo(); assert.ok(store.s.q[7]); });
+test('a mistyped exam year is refused, and one already stored does not cost any progress', () => {
+  store.reset(); store.record(5, true); const e = store.s.exam; assert.equal(store.setExam(6000000), false); assert.equal(store.s.exam, e);
+  const v = JSON.parse(store.export()); v.exam = 6000000; mem.set('noc-progress-v1', JSON.stringify(v)); store.load(); assert.ok(store.s.q[5]); assert.equal(store.s.exam, t + 30);
+});
+test('an empty state never replaces the undo copy', () => { store.reset(); store.record(7, true); store.reset(); store.reset(); assert.ok(store.old.q[7]); });
+test('answers are judged again when the key changes', () => { store.reset(); store.record(1, true, { ans: ['A'] }); store.record(2, true, { ans: ['B'] }); assert.equal(store.recheck((n, a) => a[0] === (n === 1 ? 'D' : 'B')), 1); assert.equal(store.s.q[1].last, 0); assert.equal(store.s.q[1].due, t); assert.equal(store.s.q[2].last, 1); });

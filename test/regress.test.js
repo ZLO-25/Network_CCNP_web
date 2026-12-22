@@ -79,3 +79,8 @@ test('dotted area and time stamp variants are accepted', () => {
   const r = bare('ospf-sum', 'r2', t => t.replace(/area 1 range/, 'area 0.0.0.1 range')); assert.equal(pass(r), 'PPPP');
   assert.equal(solved('ntp', { sw1: 'service timestamps log datetime localtime show-timezone msec' }), 'PPPP');
 });
+test('SPAN source direction can be retyped or completed', () => {
+  for (const c of ['monitor session 1 source interface g1/0/1 both', 'no monitor session 1 source interface g1/0/1;monitor session 1 source interface g1/0/1 rx;monitor session 1 source interface g1/0/1', 'no monitor session 1 source interface g1/0/1;monitor session 1 source interface g1/0/1 rx;monitor session 1 source interface g1/0/1 tx']) assert.equal(solved('span', { sw1: c }), 'PPPPP', c);
+  for (const c of ['monitor session 1 source interface g1/0/2', 'no monitor session 1 source interface g1/0/1;monitor session 1 source interface g1/0/1 rx']) assert.match(solved('span', { sw1: c }), /F/, c);
+});
+test('CoPP ACL may name the router address', () => assert.equal(solved('copp', { r1: 'no ip access-list extended ACL-SSH;ip access-list extended ACL-SSH;permit tcp any host 10.1.99.1 eq 22' }), 'PPPP'));
