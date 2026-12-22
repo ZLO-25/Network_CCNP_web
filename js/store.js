@@ -107,7 +107,7 @@ export class Plan {
     // Behind schedule, priority questions may run into the second half; bonus questions are capped and the lowest ranked ones are left out.
     const auto = stage === 1 ? Math.min(MAX, over(end1), Math.max(30, over(end2))) : Math.min(MAX, over(end2));
     const quota = rest ? rest + did : !list.length ? did : Math.min(all, Math.max(auto, pace)), need = rest ? 0 : Math.min(list.length, Math.max(0, quota - did - (rest ? 0 : p1)));
-    const skip = stage === 2 ? Math.max(0, all - Math.max(MAX, pace) * (end2 - t)) : 0;
+    const skip = stage === 2 ? Math.min(r.length, Math.max(0, all - Math.max(MAX, pace) * (end2 - t))) : 0;
     // Take whole tickets in order until today's quota is met.
     const want = new Set(list), got = new Map(); let n = 0;
     for (const [c, l] of stage === 2 ? this.second : this.bank.concepts.map(c => [c, c.q])) { if (n >= need) break; const q = l.filter(x => want.has(x)); if (!q.length) continue; const take = q.slice(0, Math.max(2, need - n)); take.forEach(x => want.delete(x)); if (got.has(c)) got.get(c).push(...take); else got.set(c, take); n += take.length; }

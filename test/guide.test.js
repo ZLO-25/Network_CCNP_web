@@ -15,4 +15,5 @@ test('the guided run finds its way back from anywhere, in every lab', () => {
 test('a plain line typed in the wrong place does not count as a step, one that enters a mode does', () => {
   const lab = LABS.find(l => l.id === 'trunk'), at = places(lab), todo = steps(lab), i = todo.findIndex(([, c]) => /^switchport/.test(c)), run = new LabRun(lab), s = run.session(todo[i][0]);
   ['configure terminal', 'interface g1/0/5'].forEach(l => run.exec(todo[i][0], l)); assert.notEqual(spot(s), at[i].spot); run.exec(...todo[i]); assert.ok(!did(s, at[i], true)); const k = todo.findIndex(([, c]) => /^interface/.test(c)); run.exec(...todo[k]); assert.ok(did(s, at[k], true));
+  const net = LABS.find(l => l.id === 'netconf'), g = places(net), m = steps(net), j = m.findIndex(([, c]) => /^username/.test(c)), r = new LabRun(net); ['configure terminal', 'interface GigabitEthernet0/0/0'].forEach(l => r.exec(m[j][0], l)); r.exec(...m[j]); assert.ok(did(r.session(m[j][0]), g[j], true));
 });

@@ -7,7 +7,7 @@ export class Term {
     this.out = $(this.root, '.out'); this.inp = $(this.root, 'input'); for (const d of D) this.buf.set(d.id, d.kind === 'pc' ? [`${d.id}  IP ${d.ip}  （可用 ping、traceroute、curl、ssh、telnet、ipconfig）`] : [`${d.id} con0 is now available`, `（輸入 ? 看可用指令，Tab 補完，上下鍵找前一筆）`]);
     $(this.root, '.tabs').onclick = e => { const b = e.target.closest('[data-d]'); if (b) this.open(b.dataset.d); };
     this.out.onclick = () => { if (!String(getSelection())) this.inp.focus(); }; this.inp.onkeydown = e => this.key(e);
-    this.inp.onpaste = e => { const t = e.clipboardData.getData('text'); if (/\n/.test(t)) { e.preventDefault(); const l = (this.inp.value + t).replace(/\r/g, '').split('\n'); this.inp.value = ''; const rest = l.pop(), id = this.id; l.forEach(x => { if (this.id !== id) this.open(id); this.enter(x); }); this.inp.value = rest; } };
+    this.inp.onpaste = e => { const t = e.clipboardData.getData('text'); if (/\n/.test(t)) { e.preventDefault(); const l = (this.inp.value + t).replace(/\r/g, '').split('\n'); this.inp.value = ''; const rest = l.pop(), id = this.id; l.forEach(x => { if (this.id !== id) this.open(id); this.enter(x); }); if (rest && this.id !== id) this.open(id); this.inp.value = rest; } };
   }
   get s() { return this.run.session(this.id); }
   open(id, focus = true) { if (this.run.locked.has(id)) return false; if (this.id) this.draft.set(this.id, this.inp.value); this.id = id; this.inp.value = this.draft.get(id) || ''; $$(this.root, '.tabs button').forEach(b => { b.setAttribute('aria-selected', b.dataset.d === id); b.classList.toggle('new', b.classList.contains('new') && b.dataset.d !== id); }); this.paint(); if (focus) this.inp.focus({ preventScroll: true }); this.cb.onSelect?.(id); return true; }

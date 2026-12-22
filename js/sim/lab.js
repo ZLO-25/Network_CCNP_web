@@ -95,5 +95,5 @@ export function places(lab) {
 }
 // The lines that bring a console from wherever it is to one of those places. An open question is dropped first.
 export const back = (s, way) => { s.asking = null; return [...(s.stack.length > 1 ? ['end'] : []), ...(s.priv ? [] : ['enable']), ...way]; };
-// Did this line do the step? A plain line only counts in the right place; one that enters a mode counts when it ends up there.
-export const did = (s, at, lost) => !lost || (at.then !== at.spot && spot(s) === at.then);
+// Did this line do the step? Typed from another place, it counts only when the console ends up where the step leads.
+export const did = (s, at, lost) => !lost || spot(s) === at.then;
