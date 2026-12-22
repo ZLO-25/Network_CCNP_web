@@ -26,3 +26,11 @@ test('damaged progress is kept aside, not overwritten', () => { mem.set('noc-pro
 test('stage 2 starts the day after stage 1 ends', async () => {
   store.reset(); const bank = { questions: [{ n: 1, p: 1, c: 0 }, { n: 2, c: 0 }, { n: 3, c: 0 }], concepts: [{ id: 0, q: [1, 2, 3], lab: [] }] }, plan = new Plan(bank); assert.equal(plan.now.need, 1); store.record(1, true); assert.equal(plan.now.need, 0); assert.equal(plan.now.tickets.length, 0); await on(t + 1, () => { assert.equal(plan.now.stage, 2); assert.ok(plan.now.need > 0); });
 });
+const big = () => { const questions = [], concepts = []; for (let c = 0; c < 48; c++) { const q = []; for (let k = 0; k < 10; k++) { const n = c * 10 + k + 1; questions.push({ n, c, ...(c < 30 && k < 5 ? { p: 1 } : {}) }); q.push(n); } concepts.push({ id: c, q, lab: [] }); } return new Plan({ questions, concepts }); };
+test('falling behind never asks for an impossible day', async () => {
+  for (const [away, pace] of [[0, 99], [10, 99], [15, 99], [20, 99], [0, 6]]) { store.reset(); const plan = big(); let max = 0;
+    for (let d = away; d < 30; d++) await on(t + d, () => { const n = plan.now; max = Math.max(max, n.need); n.tickets.flatMap(x => x.q).slice(0, Math.min(pace, n.need)).forEach(q => store.record(q, true)); }); assert.ok(max <= 40, `${away}/${pace}: ${max}`); if (pace === 99) assert.equal(plan.pri.filter(n => store.s.q[n]).length, 150, `away ${away}`); }
+});
+test('due questions: missed first, then priority', () => { store.reset(); const plan = big(); for (const n of [10, 1, 480]) store.record(n, true); store.record(9, false); for (const r of Object.values(store.s.q)) r.due = t; assert.deepEqual(plan.due(), [9, 1, 10, 480]); });
+test('moving the exam earlier pulls missed questions in', () => { store.reset(); store.record(4, false); store.s.q[4].due = t + 15; store.setExam(t + 12); assert.ok(store.s.q[4].due < t + 12); store.setExam(t); assert.equal(store.s.q[4].due, t); });
+test('a reset or restore can be undone', () => { store.reset(); store.record(7, true); store.reset(); assert.deepEqual(store.s.q, {}); store.undo(); assert.ok(store.s.q[7]); });

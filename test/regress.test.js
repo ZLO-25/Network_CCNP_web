@@ -51,3 +51,31 @@ test('every show command answers in every lab', () => {
   const cmds = ['show ip interface', 'show mac address-table', 'show bgp ipv4 unicast summary', 'show vlan id 10', 'show interfaces g1/0/1 trunk', 'show lacp neighbor', 'show errdisable recovery', 'show ip nat translations', 'show track 1', 'show flow monitor name FLOW-MON cache', 'show ip bgp', 'show ip route'];
   for (const l of LABS) { const r = run(l.id); r.solve(); for (const d of l.devices) if (d.kind !== 'pc') for (const c of cmds) assert.doesNotMatch(text(r, d.id, c), /undefined|NaN|\[object/, `${l.id} ${d.id} ${c}`); }
 });
+const bare = (id, dev, change) => { const L = LABS.find(l => l.id === id), r = new LabRun({ ...L, solution: L.solution.map(([d, t]) => [d, d === dev ? change(t) : t]) }); r.solve(); return r; };
+test('retyping a line replaces the wrong one', () => {
+  const r = run('ntp'); cfg(r, 'sw2', 'ntp server 10.1.99.11'); r.exec('sw2', 'end'); r.solve(); assert.equal(pass(r), 'PPPP');
+  const a = run('aaa'); cfg(a, 'r1', 'line vty 0 4;access-class MGNT in'); a.exec('r1', 'end'); a.solve(); assert.equal(pass(a), 'PPPPPP');
+  const h = run('hsrp'); h.solve(); cfg(h, 'core1', 'interface vlan 10;standby 10 track 1;standby 10 track 1 decrement 20'); assert.equal(text(h, 'core1', 'show running-config interface vlan 10').match(/track 1/g).length, 1);
+  const e = run('eem'); cfg(e, 'r1', 'event manager applet UPLINK-GUARD;event syslog pattern "x";event syslog pattern "y"'); assert.equal(text(e, 'r1', 'show running-config').match(/event syslog/g).length, 1);
+});
+test('vty ranges stay separate and are all graded', () => {
+  assert.equal(solved('aaa', { r1: 'line vty 5 15;transport input none' }), 'PPPPPP'); assert.match(solved('aaa', { r1: 'line vty 5 15;transport input ssh' }), /F/);
+  const r = run('aaa'); cfg(r, 'r1', 'line vty 0 15;exec-timeout 5 0'); const s = text(r, 'r1', 'show running-config'); assert.match(s, /line vty 0 4\n password/); assert.match(s, /line vty 5 15\n exec-timeout 5 0/);
+});
+test('class-map reopens by name', () => { const r = run('copp'); cfg(r, 'r1', 'class-map match-any CM-SSH;class-map CM-SSH;match access-group name ACL-SSH'); assert.equal(text(r, 'r1', 'show class-map').match(/CM-SSH/g).length, 1); });
+test('BGP next hop may be reached through a static route or another BGP route', () => {
+  const L = t => t.replace('\nneighbor 2.2.2.2 next-hop-self', ''); let r = bare('bgp-peer', 'r1', L); assert.equal(pass(r), 'PPPF'); cfg(r, 'r2', 'ip route 203.0.113.0 255.255.255.252 10.0.12.1'); assert.equal(pass(r), 'PPPP');
+  r = bare('bgp-peer', 'r1', L); cfg(r, 'r1', 'router bgp 65001;network 203.0.113.0 mask 255.255.255.252'); assert.equal(pass(r), 'PPPP');
+});
+test('one side with update-source brings iBGP up', () => { const r = bare('bgp-peer', 'r2', () => 'show clock'); assert.equal(pass(r)[1], 'P'); assert.equal(pass(run('bgp-peer'))[1], 'F'); });
+test('answers against the facts fail', () => {
+  assert.match(solved('ospf-adj', { r1: 'interface g0/0/1;ip ospf hello-interval 5', r2: 'interface g0/0/0;ip ospf hello-interval 5' }), /F/);
+  for (const c of ['no ip access-list extended ACL-ICMP;ip access-list extended ACL-ICMP;permit icmp any any echo', 'no ip access-list extended ACL-SSH;ip access-list extended ACL-SSH;permit tcp host 10.1.99.50 any eq 22', 'class-map CM-SSH;match access-group name ACL-ICMP']) assert.match(solved('copp', { r1: c }), /F/, c);
+  assert.match(solved('netconf', { r1: 'netconf-yang ssh port 831' }), /F/);
+});
+test('NetFlow cache fills with traffic, not with grading', () => { const r = run('netflow'); r.solve(); r.grade(); assert.match(text(r, 'r1', 'show flow monitor FLOW-MON cache'), /entries: +0/); r.exec('pc1', 'ping 10.1.99.50'); assert.match(text(r, 'r1', 'show flow monitor FLOW-MON cache'), /entries: +1/); });
+test('a tracked object is replaced only after "no track"', () => { const r = run('hsrp'); r.solve(); assert.match(cfg(r, 'core1', 'track 1 ip sla 5').join(), /delete old config first/); r.exec('core1', 'end'); assert.deepEqual(cfg(r, 'core1', 'no track 1;track 1 ip sla 5'), []); });
+test('dotted area and time stamp variants are accepted', () => {
+  const r = bare('ospf-sum', 'r2', t => t.replace(/area 1 range/, 'area 0.0.0.1 range')); assert.equal(pass(r), 'PPPP');
+  assert.equal(solved('ntp', { sw1: 'service timestamps log datetime localtime show-timezone msec' }), 'PPPP');
+});

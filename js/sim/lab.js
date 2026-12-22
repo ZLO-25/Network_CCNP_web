@@ -20,7 +20,7 @@ export class LabRun {
     const s = this.session(id); const before = s.prompt, secret = !!s.asking?.secret; const r = s.run(line); if (line.trim()) this.commands++;
     return { ...r, prompt: before, secret, logs: r.changed ? this.refresh() : [] };
   }
-  cable(i, cut) { this.net.links[i].cut = cut; return this.refresh(); }
+  cable(i, cut) { this.moved = true; this.net.links[i].cut = cut; return this.refresh(); }
   refresh(depth = 0) {
     this.net.compute(); const logs = this.net.st.log.map(([d, m]) => [d.id, stamp() + m]); for (const [id, m] of logs) this.net.d(id).logs.push(m);
     if (depth < 3) for (const [d, msg] of this.net.st.log) for (const [h, b] of d.secs(/^event manager applet /)) {

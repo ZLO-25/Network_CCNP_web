@@ -9,15 +9,19 @@ export const isRight = (q, a) => q.ty === 'drag' ? q.drag.targets.every(t => sam
 export const isBlank = (q, a) => !a || (q.ty === 'drag' ? !Object.values(a).some(x => x.length) : !a.length);
 
 export function question(q, { bank, mode = 'learn', answer = null, reveal = false, onAnswer, onGrade, onNext, onGuess, nextLabel = '下一題' }) {
+  // A saved answer may name items that no longer exist after a data update.
+  if (answer && q.ty === 'drag') answer = Object.fromEntries(q.drag.targets.map(t => [t.id, (Array.isArray(answer[t.id]) ? answer[t.id] : []).filter(i => q.drag.items.some(x => x.id === i))]));
+  // Options are all shown in one font, so that the font gives nothing away.
+  const mixed = q.op && new Set(q.op.map(o => /<code>/.test(o.h))).size > 1, flat = h => mixed ? h.replace(/<\/?code>/g, '') : h;
   let a = answer ? structuredClone(answer) : q.ty === 'drag' ? {} : [], graded = false, held = null;
   const pics = l => (l || []).map(f => `<button class="pic" data-img="${esc(f)}" aria-label="放大附圖"><span>解密圖片中…</span></button>`).join('');
-  const root = el(`<article class="q" tabindex="-1"><header><span class="qn">Q${q.n}</span><span>${DOM[q.d].split(' ')[0]}</span><span>${esc(q.t.join('、'))}</span>${q.p ? '<span class="pri">優先題</span>' : ''}<span class="kind">${{ single: '單選', multi: `複選，選 ${q.a?.length} 項`, drag: '配對' }[q.ty]}</span></header>
+  const root = el(`<article class="q" tabindex="-1"><header><span class="qn">Q${q.n}</span>${mode === 'learn' ? `<span>${DOM[q.d].split(' ')[0]}</span><span>${esc(q.t.join('、'))}</span>` : ''}${q.p && mode === 'learn' ? '<span class="pri">優先題</span>' : ''}<span class="kind">${{ single: '單選', multi: `複選，選 ${q.a?.length} 項`, drag: '配對' }[q.ty]}</span></header>
     ${q.note && mode === 'learn' ? '<p class="warn" data-note hidden></p>' : ''}<div class="stem"><div class="en" lang="en">${q.en}</div><div class="zh">${q.zh}</div></div>${q.img?.length ? `<div class="pics">${pics(q.img)}</div>` : ''}<div class="body"></div><footer></footer><section class="exp" hidden></section></article>`);
   const body = $(root, '.body'), foot = $(root, 'footer');
   const shots = r => $$(r, '[data-img]').forEach(async b => { if (b.dataset.on) return; b.dataset.on = 1; try { const u = await image(bank.images[b.dataset.img], b.dataset.img); b.innerHTML = `<img src="${u}" alt="Q${q.n} 附圖">`; b.onclick = e => { e.stopPropagation(); zoom(u, `Q${q.n} 附圖`); }; } catch { delete b.dataset.on; b.innerHTML = '<span>圖片載入失敗，按一下重試</span>'; b.onclick = e => { e.stopPropagation(); shots(r); }; } });
 
   function drawOptions() {
-    body.innerHTML = `<div class="opts" role="${q.ty === 'multi' ? 'group' : 'radiogroup'}">${q.op.map(o => { const on = a.includes(o.k), right = q.a.includes(o.k), cls = graded ? right ? 'right' : on ? 'wrong' : 'rest' : on ? 'on' : ''; return `<div class="opt ${cls}" data-k="${o.k}" role="${q.ty === 'multi' ? 'checkbox' : 'radio'}" aria-checked="${on}" tabindex="${graded ? -1 : 0}"><b>${o.k}</b><div><div class="en" lang="en">${o.h}</div>${o.z ? `<div class="zh">${o.z}</div>` : ''}${pics(o.img)}</div>${graded && right ? '<em>正確答案</em>' : graded && on ? '<em>你選的</em>' : ''}</div>`; }).join('')}</div>`; shots(body);
+    body.innerHTML = `<div class="opts" role="${q.ty === 'multi' ? 'group' : 'radiogroup'}">${q.op.map(o => { const on = a.includes(o.k), right = q.a.includes(o.k), cls = graded ? right ? 'right' : on ? 'wrong' : 'rest' : on ? 'on' : ''; return `<div class="opt ${cls}" data-k="${o.k}" role="${q.ty === 'multi' ? 'checkbox' : 'radio'}" aria-checked="${on}" tabindex="${graded ? -1 : 0}"><b>${o.k}</b><div><div class="en" lang="en">${flat(o.h)}</div>${o.z ? `<div class="zh">${flat(o.z)}</div>` : ''}${pics(o.img)}</div>${graded && right ? '<em>正確答案</em>' : graded && on ? '<em>你選的</em>' : ''}</div>`; }).join('')}</div>`; shots(body);
   }
   function pick(k) { if (graded) return; if (q.ty === 'single') a = [k]; else if (a.includes(k)) a = a.filter(x => x !== k); else { a = [...a, k]; if (a.length > q.a.length) a.shift(); } onAnswer?.(a); drawOptions(); buttons(); $(body, `[data-k="${k}"]`)?.focus({ preventScroll: true }); }
 

@@ -4,6 +4,7 @@ export const today = (t = Date.now()) => { const d = new Date(t); return Math.fl
 export const dayToDate = n => new Date(n * 864e5).toISOString().slice(0, 10), dateToDay = s => Math.floor(Date.parse(s) / 864e5);
 const fresh = () => ({ v: 1, start: today(), exam: today() + 30, q: {}, lab: {}, exams: [], days: {}, zh: true, running: null });
 let S = null, last = null, warned = false; const read = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+const aside = () => { try { if (S) localStorage.setItem(KEY + '-before', JSON.stringify(S)); } catch { /* no room for a copy */ } };
 export const store = {
   onFail: null, onSync: null,
   load() { last = read(); let v = null; try { v = JSON.parse(last); } catch { /* handled below */ } if (last && !valid(v)) { try { localStorage.setItem(KEY + '-damaged', last); } catch { /* no room for a copy */ } v = null; } S = { ...fresh(), ...v }; return S; },
@@ -16,48 +17,58 @@ export const store = {
     this.sync(); const t = today(), isNew = !S.q[n], r = S.q[n] ||= { s: 0, due: 0, ok: 0, bad: 0, first: t }; ok ? r.ok++ : r.bad++; r.last = ok ? 1 : 0; r.at = Date.now(); r.ans = ans; r.pw = r.wrong || 0;
     if (!ok) { r.s = 0; r.due = t; r.wrong = 1; } else if (isNew || r.due <= t) { r.s = Math.min(r.s + 1, 5); r.due = t + GAPS[r.s - 1]; if (r.s >= 2) r.wrong = 0; }
     // A question that was ever missed comes back once more in the last four days, spread out.
-    if (r.bad && r.due >= S.exam) { const d = S.exam - 1 - n % 4; if (d > t) r.due = d; }
+    if (r.bad && r.due >= S.exam) { const d = lastLook(n); if (d > t) r.due = d; }
     r.day = t; const d = S.days[t] ||= { n: 0, ok: 0 }; d.n++; if (ok) d.ok++; this.save();
   },
+  // A new exam date moves the last look at missed questions with it.
+  setExam(d) { this.sync(); const t = today(); S.exam = d; if (S.start > d) S.start = t; for (const [n, r] of Object.entries(S.q)) if (r.bad && r.due >= d) r.due = Math.max(t, lastLook(+n)); this.save(); },
   unguess(n) { this.sync(); const r = S.q[n]; if (r) { r.s = 1; r.due = today() + 1; r.wrong = r.pw || 0; this.save(); } },
   lab(id, v) { this.sync(); S.lab[id] = { ...S.lab[id], ...v }; this.save(); },
   export() { return JSON.stringify(S, null, 1); },
-  import(text, known) { const v = JSON.parse(text); if (!valid(v)) throw Error('format'); for (const n of Object.keys(v.q)) if (!known(+n)) delete v.q[n]; if (v.running && !v.running.list.every(known)) v.running = null; S = { ...fresh(), ...v }; this.save(); },
-  reset() { S = fresh(); this.save(); },
+  import(text, known) { const v = JSON.parse(text); if (!valid(v)) throw Error('format'); for (const n of Object.keys(v.q)) if (!known(+n)) delete v.q[n]; if (v.running && !v.running.list.every(known)) v.running = null; aside(); S = { ...fresh(), ...v }; this.save(); },
+  reset() { aside(); S = fresh(); this.save(); },
+  // What was replaced last by a restore or a reset can be brought back once.
+  get old() { let v = null; try { v = JSON.parse(localStorage.getItem(KEY + '-before')); } catch { /* none */ } return valid(v) ? v : null; },
+  undo() { const v = this.old; if (!v) return; aside(); S = { ...fresh(), ...v }; this.save(); },
 };
+const lastLook = n => S.exam - 1 - n % 4;
 globalThis.addEventListener?.('storage', e => { if (e.key === KEY && store.sync()) store.onSync?.(); });
 
 // Only a file with the exact shape this site writes is accepted.
 const int = (x, a = 0, b = 1e15) => Number.isInteger(x) && x >= a && x <= b, obj = x => !!x && typeof x === 'object' && !Array.isArray(x), opt = (x, f) => x === undefined || x === null || f(x), each = (o, f) => obj(o) && Object.entries(o).every(([k, x]) => f(x, k));
 const strs = x => Array.isArray(x) && x.length <= 20 && x.every(y => typeof y === 'string' && y.length < 12), answer = x => strs(x) || each(x, strs), qn = k => /^\d{1,4}$/.test(k), flag = x => x === 0 || x === 1;
-export const valid = v => obj(v) && v.v === 1 && int(v.start) && int(v.exam) && opt(v.zh, x => typeof x === 'boolean')
+export const valid = v => obj(v) && v.v === 1 && int(v.start, 0, 99999) && int(v.exam, 0, 99999) && opt(v.zh, x => typeof x === 'boolean')
   && each(v.q, (r, k) => qn(k) && obj(r) && int(r.s, 0, 5) && int(r.due) && int(r.ok) && int(r.bad) && flag(r.last) && int(r.first) && opt(r.at, int) && opt(r.day, int) && opt(r.wrong, flag) && opt(r.pw, flag) && opt(r.ans, answer))
   && opt(v.lab, o => each(o, (r, k) => /^[a-z0-9-]{1,30}$/.test(k) && obj(r) && opt(r.done, int) && opt(r.secs, int) && opt(r.helped, x => typeof x === 'boolean')))
   && opt(v.days, o => each(o, (r, k) => /^\d{1,6}$/.test(k) && obj(r) && int(r.n) && int(r.ok)))
-  && opt(v.exams, a => Array.isArray(a) && a.every(x => obj(x) && int(x.at) && int(x.total, 1, 1000) && int(x.right, 0, x.total) && each(x.dom, (d, k) => /^[1-6]$/.test(k) && Array.isArray(d) && d.length === 2 && int(d[1], 1, 1000) && int(d[0], 0, d[1]))))
+  && opt(v.exams, a => Array.isArray(a) && a.every(x => obj(x) && int(x.at) && int(x.total, 1, 1000) && int(x.right, 0, x.total) && opt(x.miss, m => Array.isArray(m) && m.length <= 1000 && m.every(n => int(n, 1, 9999))) && each(x.dom, (d, k) => /^[1-6]$/.test(k) && Array.isArray(d) && d.length === 2 && int(d[1], 1, 1000) && int(d[0], 0, d[1]))))
   && opt(v.running, r => obj(r) && opt(r.id, int) && Array.isArray(r.list) && r.list.length > 0 && r.list.every(n => int(n, 1, 9999)) && int(r.i, 0, r.list.length - 1) && int(r.end) && each(r.ans, (x, k) => qn(k) && answer(x)) && each(r.flag, (x, k) => qn(k) && typeof x === 'boolean'));
 
 // ---------- Plan ----------
 // Stage 1: the priority questions, spread over the first half. Stage 2: the rest, up to 4 days before the exam. Then mock exams.
+const MAX = 40; // new questions a day
 export class Plan {
   constructor(bank) {
     this.bank = bank; this.byN = new Map(bank.questions.map(q => [q.n, q])); this.core = bank.questions.filter(q => q.c >= 0);
     this.pri = bank.concepts.flatMap(c => c.q.filter(n => this.byN.get(n).p)); this.rest = bank.concepts.flatMap(c => c.q.filter(n => !this.byN.get(n).p));
   }
   state(n) { const r = store.s.q[n]; return !r ? 'new' : !r.last ? 'bad' : r.due <= today() ? 'due' : 'ok'; }
-  due() { const t = today(); return Object.entries(store.s.q).filter(([n, r]) => r.due <= t && this.byN.has(+n)).sort((a, b) => a[1].last - b[1].last || a[1].due - b[1].due).map(([n]) => +n); }
+  due() { const t = today(); return Object.entries(store.s.q).filter(([n, r]) => r.due <= t && this.byN.has(+n)).sort((a, b) => a[1].last - b[1].last || (this.byN.get(+b[0]).p ? 1 : 0) - (this.byN.get(+a[0]).p ? 1 : 0) || a[1].due - b[1].due).map(([n]) => +n); }
   // A long backlog is spread over about three days.
   batch() { const l = this.due(); return l.slice(0, Math.max(40, Math.ceil(l.length / 3))); }
   get now() {
     const s = store.s, t = today(), total = Math.max(1, s.exam - s.start), left = Math.max(0, s.exam - t), done = n => s.q[n], doneToday = l => l.filter(n => s.q[n]?.first === t).length;
     const end1 = s.start + Math.max(1, Math.round(total * .5)), end2 = Math.max(end1 + 1, s.exam - 4);
     const p = this.pri.filter(n => !done(n)), r = this.rest.filter(n => !done(n)); const stage = p.length ? 1 : r.length && t < end2 ? 2 : 3;
-    const list = stage === 1 ? p : stage === 2 ? r : [], end = stage === 1 ? end1 : end2, did = stage === 1 ? doneToday(this.pri) : stage === 2 ? doneToday(this.rest) : 0;
+    const list = stage === 1 ? p : stage === 2 ? r : []; const did = stage === 1 ? doneToday(this.pri) : stage === 2 ? doneToday(this.rest) : 0;
     // The day stage 1 ends is done: stage 2 starts the next day.
-    const rest = stage === 2 && !did && doneToday(this.pri); const quota = rest || (list.length ? Math.ceil((list.length + did) / Math.max(1, end - t)) : 0), need = rest ? 0 : Math.max(0, quota - did);
+    const rest = stage === 2 && doneToday(this.pri), all = list.length + did, over = d => Math.ceil(all / Math.max(1, d - t));
+    // Behind schedule, priority questions may run into the second half; bonus questions are capped and the lowest ranked ones are left out.
+    const quota = rest ? rest + did : !list.length ? did : stage === 1 ? Math.min(MAX, over(end1), Math.max(30, over(end2))) : Math.min(MAX, over(end2)), need = rest ? 0 : Math.min(list.length, Math.max(0, quota - did));
+    const skip = stage === 2 ? Math.max(0, all - MAX * (end2 - t)) : 0;
     // Take whole tickets in order until today's quota is met.
     const tickets = []; let n = 0; for (const c of this.bank.concepts) { if (n >= need) break; const q = c.q.filter(x => list.includes(x)); if (q.length) { const take = q.slice(0, Math.max(2, need - n)); tickets.push({ c, q: take }); n += take.length; } }
-    return { day: Math.min(total, t - s.start + 1), total, left, stage, quota, did, need, tickets, due: this.due(), batch: this.batch(), mock: left > 0 && left <= 4, priDone: this.pri.length - p.length, restDone: this.rest.length - r.length, late: t >= end1 && p.length > 0 };
+    return { day: Math.min(total, t - s.start + 1), total, left, stage, quota, did, need, tickets, due: this.due(), batch: this.batch(), mock: left > 0 && left <= 4, priDone: this.pri.length - p.length, restDone: this.rest.length - r.length, skip, late: stage === 1 && over(end1) > Math.ceil(this.pri.length / (end1 - s.start)) + 3 };
   }
   ticket(c) { // open | work | done
     const want = c.q.filter(n => this.byN.get(n).p), l = want.length ? want : c.q, st = l.map(n => this.state(n)); const good = st.filter(x => x === 'ok' || x === 'due').length;

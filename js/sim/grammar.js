@@ -516,7 +516,7 @@ key ^ <line>`),
 key-string ^ <line>`),
 };
 export const MODE = { config: 'config', if: 'config-if', vlan: 'config-vlan', ospf: 'config-router', eigrp: 'config-router', bgp: 'config-router', bgpaf: 'config-router-af', line: 'config-line', acl: 'config-ext-nacl', routemap: 'config-route-map', sla: 'config-ip-sla', track: 'config-track', vrf: 'config-vrf', vrfaf: 'config-vrf-af', erspan: 'config-mon-erspan-src', erspansub: 'config-mon-erspan-src-dst', classmap: 'config-cmap', policymap: 'config-pmap', pclass: 'config-pmap-c', police: 'config-pmap-c-police', cp: 'config-cp', frecord: 'config-flow-record', fexporter: 'config-flow-exporter', fmonitor: 'config-flow-monitor', eem: 'config-applet', radius: 'config-radius-server', radgroup: 'config-sg-radius', keychain: 'config-keychain' };
-export const ENTER = [[/^interface /, 'if'], [/^vlan /, 'vlan'], [/^router ospf /, 'ospf'], [/^router eigrp /, 'eigrp'], [/^router bgp /, 'bgp'], [/^line /, 'line'], [/^ip access-list (standard|extended) /, 'acl'], [/^route-map /, 'routemap'], [/^ip sla \d+$/, 'sla'], [/^track \d+ /, 'track'], [/^(vrf definition|ip vrf) /, 'vrf'], [/^monitor session \d+ type /, 'erspan'], [/^class-map /, 'classmap'], [/^policy-map /, 'policymap'], [/^control-plane$/, 'cp'], [/^flow record /, 'frecord'], [/^flow exporter /, 'fexporter'], [/^flow monitor /, 'fmonitor'], [/^event manager applet /, 'eem'], [/^radius server /, 'radius'], [/^aaa group server radius /, 'radgroup'], [/^key chain /, 'keychain']];
+export const ENTER = [[/^interface /, 'if'], [/^vlan /, 'vlan'], [/^router ospf /, 'ospf'], [/^router eigrp /, 'eigrp'], [/^router bgp /, 'bgp'], [/^line /, 'line'], [/^ip access-list (standard|extended) /, 'acl'], [/^route-map /, 'routemap'], [/^ip sla \d+$/, 'sla'], [/^track \d+( |$)/, 'track'], [/^(vrf definition|ip vrf) /, 'vrf'], [/^monitor session \d+ type /, 'erspan'], [/^class-map /, 'classmap'], [/^policy-map /, 'policymap'], [/^control-plane$/, 'cp'], [/^flow record /, 'frecord'], [/^flow exporter /, 'fexporter'], [/^flow monitor /, 'fmonitor'], [/^event manager applet /, 'eem'], [/^radius server /, 'radius'], [/^aaa group server radius /, 'radgroup'], [/^key chain /, 'keychain']];
 const IFS = `show running-config
 show running-config interface <if>
 show startup-config
@@ -613,6 +613,7 @@ show track brief
 show flow record
 show flow exporter
 show flow monitor
+show flow monitor <w>
 show flow monitor <w> cache
 show flow monitor name <w> cache
 show flow interface
