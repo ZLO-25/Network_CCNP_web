@@ -21,7 +21,7 @@ const sfp = (x, y, w) => `<g transform="translate(${x} ${y})"><rect x="${-w / 2}
 // Switch front: two rows of copper ports, uplink module on the right.
 function switchFront(w, h, o) {
   const P = o.ports, cols = Math.ceil(P.length / 2), big = h > 60, left = Math.max(w * .135, h * (big ? .3 : .82)), right = w * (o.uplink === false ? .03 : .15), area = w - left - right, s = Math.min(area / cols * .86, h * .34), step = area / cols; let g = '';
-  P.forEach((p, i) => { const c = Math.floor(i / 2), top = i % 2 === 0, x = -w / 2 + left + step * (c + .5), y = top ? -h * .175 : h * .215; g += rj45(x, y, s, p, !top); g += led(x + (top ? -s * .28 : s * .28), -h * .41, big ? 3 : Math.max(.9, h * .032), p.led || 'off', p.name); if (big) g += `<text x="${x + (top ? -s * .05 : -s * .02)}" y="${top ? -h * .385 : h * .47}" class="pn">${esc(p.no ?? i + 1)}</text>`; });
+  P.forEach((p, i) => { const c = Math.floor(i / 2), top = i % 2 === 0, x = -w / 2 + left + step * (c + .5), y = top ? -h * .175 : h * .215; g += rj45(x, y, s, p, !top); g += led(x + (top ? -s * .28 : s * .28), -h * .41, big ? 3 : Math.max(.9, h * .032), p.led || 'off', p.name); if (big) g += `<text x="${x}" y="${top ? -h * .385 : h * .47}" class="pn">${esc(p.no ?? i + 1)}</text>`; });
   const ux = w / 2 - right * .52; if (o.uplink !== false) { g += `<rect x="${w / 2 - right + w * .008}" y="${-h * .4}" width="${right - w * .03}" height="${h * .8}" rx="1.5" fill="#171D21" stroke="#4A555E" stroke-width=".6"/>`; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g += sfp(ux + a * right * .2 - w * .004, b * h * .18, right * .32); }
   return `${body(w, h)}<text x="${-w / 2 + w * .03}" y="${-h * .12}" class="md" font-size="${h * .15}">${esc(o.model)}</text>${led(-w / 2 + w * .038, h * .14, h * .036, o.sys || 'up', '@sys')}<text x="${-w / 2 + w * .055}" y="${h * .18}" class="tiny" font-size="${h * .1}">SYST</text>${led(-w / 2 + w * .038, h * .3, h * .036, 'up')}<text x="${-w / 2 + w * .055}" y="${h * .34}" class="tiny" font-size="${h * .1}">ACTV</text>${g}`;
 }
@@ -39,5 +39,5 @@ export function chassis(o) { // o: { kind, w, h, model, ports, sys }
   const { w, h } = o; o.ports ||= [];
   switch (o.kind) { case 'sw': return switchFront(w, h, o); case 'rt': return routerFront(w, h, o); case 'srv': return serverFront(w, h, o); case 'fw': return firewallFront(w, h, o); case 'cloud': return cloudShape(w, h); case 'ctl': return serverFront(w, h, o); default: return pcFront(h); }
 }
-export const faceplate = o => `<svg class="faceplate" viewBox="${-o.w / 2 - o.w * .025} ${-o.h / 2 - 3} ${o.w * 1.05} ${o.h + 6}" role="img" aria-label="${esc(o.model)} front panel">${DEFS}${chassis(o)}</svg>`;
+export const faceplate = o => `<svg class="faceplate k-${o.kind}" viewBox="${-o.w / 2 - o.w * .025} ${-o.h / 2 - 3} ${o.w * 1.05} ${o.h + 6}" role="img" aria-label="${esc(o.model)} front panel">${DEFS}${chassis(o)}</svg>`;
 export { esc };

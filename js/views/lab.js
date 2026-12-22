@@ -13,7 +13,7 @@ export function labList(v, ctx) {
 }
 const KIND = { sw: 'sw', rt: 'rt' };
 export function labView(v, ctx, id) {
-  const lab = labById[id]; if (!lab) return ctx.go('#/labs'); let run = new LabRun(lab), cv, term, cur = null, helped = false, won = false; const t0 = Date.now();
+  const lab = labById[id]; if (!lab) return ctx.replace('#/labs'); let run = new LabRun(lab), cv, term, cur = null, helped = false, won = false; const t0 = Date.now();
   v.innerHTML = `<section class="bench"><div class="cv"></div><div class="fp"></div><div class="tm"></div></section><aside class="side"><header><h1>${esc(lab.title)}</h1><span class="en" lang="en">${esc(lab.en)}</span></header><p class="incident">${esc(lab.ticket)}</p><h3>環境資料</h3><ul class="facts">${lab.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul><h3>完成條件</h3><ol class="goals"></ol><div class="after"></div><h3>提示</h3><div class="hints"></div><div class="btns"><button class="btn sm" data-h>給我一個提示</button><button class="btn sm" data-s>看解答</button><button class="btn sm" data-r>重設 LAB</button></div><div class="sol"></div></aside>`;
   const net = () => run.net, led = (d, p) => { const n = net(), D = n.d(d); if (n.errdis.has(d + '|' + p)) return 'err'; if (!n.peer.has(d + '|' + p)) return 'off'; if (!n.physUp(D, p)) return D.kind !== 'pc' && (D.iface(p) || []).includes('shutdown') ? 'off' : 'bad'; const po = n.st.member.get(d + '|' + p); if (po && 'xs'.includes(po.flag)) return 'err'; const lp = po?.flag === 'P' ? po.po : p; for (const T of n.st.stp.values()) if (T.ports.get(d + '|' + lp)?.sts === 'BLK') return 'blk'; return 'up'; };
   const nodes = () => lab.devices.map(d => { const kind = d.kind === 'pc' ? d.server ? 'srv' : 'pc' : /^(isp|inet)/i.test(d.id) ? 'cloud' : KIND[d.kind]; const s = { sw: [178, 40], rt: [150, 36], srv: [112, 30], cloud: [140, 66], pc: [0, 46] }[kind]; return { id: d.id, kind, x: d.x, y: d.y, w: s[0], h: s[1], label: d.label || d.id, model: d.model === 'C9200CX-12T' ? 'C9200CX' : 'C8200', uplink: true, sel: d.id === cur, ports: kind === 'sw' || kind === 'rt' ? d.ports.map(p => ({ name: p, led: led(d.id, p), used: net().peer.has(d.id + '|' + p) && !net().peer.get(d.id + '|' + p)[2].cut })) : [] }; });
@@ -30,7 +30,7 @@ export function labView(v, ctx, id) {
     const f = lab.devices.find(d => d.kind !== 'pc' && !run.locked.has(d.id)); term.open((lab.devices.find(d => d.id === lab.solution[0][0]) || f).id, false); goals();
   }
   let h = 0; $(v, '[data-h]').onclick = e => { if (h < lab.hints.length) $(v, '.hints').insertAdjacentHTML('beforeend', `<p>${esc(lab.hints[h++])}</p>`); if (h >= lab.hints.length) e.target.disabled = true; };
-  $(v, '[data-s]').onclick = e => { helped = true; e.target.disabled = true; $(v, '.sol').innerHTML = `<h3>解答</h3><p class="hint">建議先重設 LAB，再自己打一次。</p>${lab.solution.map(([d, t]) => `<h4>${esc(d)}</h4><pre>${esc(t)}</pre>`).join('')}<p>${esc(lab.why)}</p>`; };
-  $(v, '[data-r]').onclick = () => { run = new LabRun(lab); won = false; $(v, '.after').innerHTML = ''; boot(); toast('LAB 已重設'); };
+  $(v, '[data-s]').onclick = e => { helped = true; e.target.disabled = true; $(v, '.sol').innerHTML = `<h3>解答</h3><p class="hint">建議先重設 LAB，再自己打一次。</p>${lab.solution.map(([d, t]) => `<h4>${esc(d)}</h4><pre>${esc(t)}</pre>`).join('')}<p>${esc(lab.why)}</p>`; $(v, '.sol').scrollIntoView({ block: 'start' }); };
+  $(v, '[data-r]').onclick = () => { run = new LabRun(lab); won = helped = false; h = 0; for (const s of ['.after', '.hints', '.sol']) $(v, s).innerHTML = ''; $(v, '[data-h]').disabled = $(v, '[data-s]').disabled = false; boot(); toast('LAB 已重設'); };
   ctx.leave = () => cv.clear(); boot();
 }

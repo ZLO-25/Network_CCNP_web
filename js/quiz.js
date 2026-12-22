@@ -1,5 +1,5 @@
 // Renders one question. mode 'learn' grades at once and explains; mode 'exam' only collects the answer.
-import { el, $, $$, esc, zoom } from './ui.js';
+import { el, $, $$, esc, zoom, toast } from './ui.js';
 import { image } from './crypto.js';
 const DOM = { 1: '架構 Architecture', 2: '虛擬化 Virtualization', 3: '基礎設施 Infrastructure', 4: '網路保證 Network Assurance', 5: '資安 Security', 6: '自動化 Automation' };
 export { DOM };
@@ -24,14 +24,15 @@ export function question(q, { bank, mode = 'learn', answer = null, reveal = fals
   const D = q.drag, slots = t => Math.max(t.slots || 1, 1), used = () => Object.values(a).flat();
   function chip(i, cls = '') { return `<button class="chip ${cls} ${held === i.id ? 'held' : ''}" draggable="${!graded}" data-item="${i.id}"><span class="en" lang="en">${esc(i.en)}</span>${i.zh && i.zh !== i.en ? `<span class="zh">${esc(i.zh)}</span>` : ''}</button>`; }
   function drawDrag() {
+    const f = document.activeElement, at = body.contains(f) && ['item', 't'].filter(k => f.dataset[k]).map(k => `[data-${k}="${f.dataset[k]}"]`)[0];
     const byId = id => D.items.find(i => i.id === id), U = used(); const filled = t => { const ok = [...D.answer[t.id]].map(i => textOf(q, i)); return (a[t.id] || []).map(i => { let c = ''; if (graded) { const k = ok.indexOf(textOf(q, i)); c = k >= 0 ? 'right' : 'wrong'; if (k >= 0) ok.splice(k, 1); } return chip(byId(i), c); }).join('') + (graded && ok.length ? ok.map(x => `<span class="chip miss">應為：${esc(x)}</span>`).join('') : ''); };
     const drop = (t, inner = '') => `<div class="drop ${(a[t.id] || []).length ? 'has' : ''}" data-t="${t.id}" tabindex="0" role="button" aria-label="${esc(t.en)}">${filled(t)}${!graded && (a[t.id] || []).length < slots(t) ? `<span class="ph">${inner || `放到這裡${slots(t) > 1 ? `（${slots(t)} 項）` : ''}`}</span>` : ''}</div>`;
     const right = D.template ? `<pre class="tpl">${esc(D.template).replace(/\[\[(t\d+)\]\]/g, (_, t) => drop(D.targets.find(x => x.id === t), '＿＿'))}</pre>` : D.targets.map(t => `<div class="tg"><div class="tt"><span class="en" lang="en">${esc(t.en)}</span>${t.zh && t.zh !== t.en ? `<span class="zh">${esc(t.zh)}</span>` : ''}</div>${drop(t)}</div>`).join('');
-    body.innerHTML = `<div class="drag ${D.template ? 'code' : ''}"><div class="pool" data-t="" aria-label="可用項目">${D.items.filter(i => !U.includes(i.id)).map(i => chip(i)).join('') || '<span class="ph">都放好了</span>'}</div><div class="tgs">${right}</div></div>${graded ? '' : '<p class="hint">拖曳，或先點項目再點目標。點已放好的項目可以收回。</p>'}`;
+    body.innerHTML = `<div class="drag ${D.template ? 'code' : ''}"><div class="pool" data-t="" aria-label="可用項目">${D.items.filter(i => !U.includes(i.id)).map(i => chip(i)).join('') || '<span class="ph">都放好了</span>'}</div><div class="tgs">${right}</div></div>${graded ? '' : '<p class="hint">拖曳，或先點項目再點目標。點已放好的項目可以收回。</p>'}`; if (at) $(body, at)?.focus({ preventScroll: true });
   }
   function put(item, t) { if (graded || !item) return; for (const k in a) a[k] = a[k].filter(x => x !== item); if (t) { const T = D.targets.find(x => x.id === t), l = a[t] ||= []; if (l.length >= slots(T)) l.shift(); l.push(item); } held = null; onAnswer?.(a); drawDrag(); buttons(); }
   if (q.ty === 'drag') {
-    body.addEventListener('dragstart', e => { const c = e.target.closest('[data-item]'); if (c) { held = c.dataset.item; e.dataTransfer.setData('text/plain', held); e.dataTransfer.effectAllowed = 'move'; } });
+    body.addEventListener('dragstart', e => { const c = e.target.closest('[data-item]'); if (c) { held = c.dataset.item; e.dataTransfer.setData('text/plain', held); e.dataTransfer.effectAllowed = 'move'; } }); body.addEventListener('dragend', () => { if (held) { held = null; drawDrag(); } });
     body.addEventListener('dragover', e => { if (e.target.closest('[data-t]')) e.preventDefault(); }); body.addEventListener('drop', e => { const t = e.target.closest('[data-t]'); if (t) { e.preventDefault(); put(held, t.dataset.t); } });
   }
   const act = e => { if (graded) return; if (q.ty !== 'drag') { const o = e.target.closest('.opt'); if (o) pick(o.dataset.k); return; }
@@ -45,9 +46,9 @@ export function question(q, { bank, mode = 'learn', answer = null, reveal = fals
   function grade(show) {
     graded = true; q.ty === 'drag' ? drawDrag() : drawOptions(); buttons(); const w = $(root, '[data-note]');
     if (w) { w.hidden = false; const letters = q.bank && Array.isArray(q.bank) ? `題庫給的答案是 ${q.bank.join('、')}；本站以原理判定為 ${q.a.join('、')}。` : q.drag?.bank ? '題庫的配對和本站不同。' + D.targets.map(t => `${t.en}：題庫放 ${(q.drag.bank[t.id] || []).map(i => textOf(q, i)).join('、')}`).join('；') + '。' : ''; w.innerHTML = `<b>${q.bank || q.drag?.bank ? '答案有爭議' : '補充說明'}</b> ${esc(letters)}${esc(q.note)}`; }
-    const x = $(root, '.exp'); x.hidden = false; x.innerHTML = `<h3>${q.bank || q.drag?.bank ? '題庫原講解' : '為什麼'}</h3><div class="rich">${q.exp}</div>${q.key ? `<h3>重點</h3><div class="rich">${q.key}</div>` : ''}${q.mem ? `<h3>記憶點</h3><div class="rich mem">${q.mem}</div>` : ''}${q.src?.length ? `<details><summary>看原題截圖</summary><div class="pics">${pics(q.src)}</div></details>` : ''}<p class="src">考古題 PDF 第 ${esc(q.pg)} 頁</p>`; $(x, 'details')?.addEventListener('toggle', () => shots(x)); if (show) onGrade?.(isRight(q, a), a);
+    const x = $(root, '.exp'); x.hidden = false; x.innerHTML = `<h3>${q.bank || q.drag?.bank ? '題庫原講解' : '為什麼'}</h3><div class="rich">${q.exp}</div>${q.key ? `<h3>重點</h3><div class="rich">${q.key}</div>` : ''}${q.mem ? `<h3>記憶點</h3><div class="rich mem">${q.mem}</div>` : ''}${q.src?.length ? `<details><summary>看原題截圖</summary><div class="pics">${pics(q.src)}</div></details>` : ''}<p class="src">考古題 PDF 第 ${esc(q.pg)} 頁</p>`; $(x, 'details')?.addEventListener('toggle', () => shots(x)); if (show) { onGrade?.(isRight(q, a), a); ($(body, '.opt.right') || $(x, 'h3')).scrollIntoView({ block: 'nearest' }); }
   }
-  foot.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if ('go' in b.dataset) { grade(true); $(foot, '[data-next]')?.focus({ preventScroll: true }); } else if ('idk' in b.dataset) { a = q.ty === 'drag' ? {} : []; grade(true); $(foot, '[data-next]')?.focus({ preventScroll: true }); } else if ('next' in b.dataset) onNext(); else if ('guess' in b.dataset) { onGuess(); onNext?.(); } });
+  foot.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if ('go' in b.dataset) { grade(true); $(foot, '[data-next]')?.focus({ preventScroll: true }); } else if ('idk' in b.dataset) { a = q.ty === 'drag' ? {} : []; grade(true); $(foot, '[data-next]')?.focus({ preventScroll: true }); } else if ('next' in b.dataset) onNext(); else if ('guess' in b.dataset) { onGuess(); toast('已排到明天再考'); if (onNext) onNext(); else b.remove(); } });
   root.key = e => { if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key.toUpperCase(); if (q.ty !== 'drag' && !graded && /^[A-H]$/.test(k) && q.op.some(o => o.k === k)) { e.preventDefault(); pick(k); } else if (e.key === 'Enter' && !e.target.closest('button,a,input,textarea,summary')) { const b = $(foot, '[data-go]:not([disabled]),[data-next]'); if (b) { e.preventDefault(); b.click(); } } };
   if (reveal) grade(false); else { q.ty === 'drag' ? drawDrag() : drawOptions(); buttons(); } shots(root); return root;
 }
