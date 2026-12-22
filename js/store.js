@@ -89,10 +89,10 @@ export class Plan {
   bonus(n) { const q = this.byN.get(n); return !q?.p && !q?.lead; }
   state(n) { const r = store.s.q[n]; return !r ? 'new' : !r.last ? 'bad' : r.due <= today() ? 'due' : 'ok'; }
   due() { const t = today(); return Object.entries(store.s.q).filter(([n, r]) => r.due <= t && this.byN.has(+n)).sort((a, b) => a[1].last - b[1].last || this.bonus(+a[0]) - this.bonus(+b[0]) || a[1].due - b[1].due).map(([n]) => +n); }
-  // What is left of today's reviews. Questions that carry points (key ones, and any that was missed) come first, up to 60 a day;
+  // What is left of today's reviews. Questions that carry points (key ones, and missed ones; in the last days any that was ever missed) come first, up to 60 a day;
   // other bonus questions only fill the day up to 40, so that they never pile up. Questions answered wrong today always stay in.
   batch() {
-    const t = today(), Q = store.s.q, l = this.due(), old = l.filter(n => Q[n].day !== t), must = n => !this.bonus(n) || !!Q[n].wrong, seen = this.reviewed, share = Math.max(40, Math.min(60, old.filter(must).length + seen));
+    const t = today(), Q = store.s.q, l = this.due(), old = l.filter(n => Q[n].day !== t), last = store.s.exam - t <= 4, must = n => !this.bonus(n) || !!Q[n].wrong || (last && Q[n].bad > 0), seen = this.reviewed, share = Math.max(40, Math.min(60, old.filter(must).length + seen));
     const take = new Set([...old.filter(must), ...old.filter(n => !must(n))].slice(0, Math.max(0, share - seen))); return l.filter(n => Q[n].day === t || take.has(n));
   }
   // Older questions already answered today.
@@ -100,7 +100,7 @@ export class Plan {
   get now() {
     const s = store.s, t = today(), total = Math.max(1, s.exam - s.start), left = Math.max(0, s.exam - t), done = n => s.q[n], doneToday = l => l.filter(n => s.q[n]?.first === t).length, pace = s.pace || 0;
     const end1 = s.start + Math.max(1, Math.round(total * .5)), end2 = Math.max(end1 + 1, s.exam - 4);
-    const p = this.pri.filter(n => !done(n)), r = this.rest.filter(n => !done(n)); const stage = p.length ? 1 : r.length && t < end2 ? 2 : 3;
+    const p = this.pri.filter(n => !done(n)), r = this.rest.filter(n => !done(n)); const stage = p.length ? 1 : (r.length || doneToday(this.rest)) && t < end2 ? 2 : 3;
     const list = stage === 1 ? p : stage === 2 ? r : []; const did = stage === 1 ? doneToday(this.pri) : stage === 2 ? doneToday(this.rest) : 0;
     // The day stage 1 ends is done: stage 2 starts the next day.
     const p1 = stage === 2 ? doneToday(this.pri) : 0, rest = t < end1 ? p1 : 0, all = list.length + did, over = d => Math.ceil(all / Math.max(1, d - t));
@@ -114,7 +114,7 @@ export class Plan {
     const tickets = [...got].map(([c, q]) => ({ c, q }));
     // The day on which the current list (priority, or typical questions) is finished at today's speed.
     const goal = stage === 1 ? p : stage === 2 ? this.lead.filter(n => !done(n)) : [], eta = goal.length && quota ? t + Math.ceil(Math.max(0, goal.length - need) / Math.max(1, auto, pace)) : null;
-    return { day: Math.min(total, t - s.start + 1), total, left, past: t > s.exam, stage, rest: rest > 0, quota, auto, did: did + p1, need, tickets, eta, due: this.due(), batch: this.batch(), mock: left > 0 && left <= 4, priDone: this.pri.length - p.length, restDone: this.rest.length - r.length, leadLeft: this.lead.filter(n => !done(n)).length, skip, late: stage === 1 && over(end1) > Math.ceil(this.pri.length / (end1 - s.start)) + 3 };
+    return { day: Math.min(total, t - s.start + 1), total, left, past: t > s.exam, stage, rest: rest > 0, quota, auto, did: did + p1, need, tickets, eta, due: this.due(), batch: this.batch(), mock: left > 0 && left <= 4, priDone: this.pri.length - p.length, restDone: this.rest.length - r.length, leadLeft: this.lead.filter(n => !done(n)).length, skip, late: left > 0 && stage === 1 && over(end1) > Math.ceil(this.pri.length / (end1 - s.start)) + 3 };
   }
   // The questions that stand for a concept: its priority ones, or three typical ones outside the top 32.
   key(c) { for (const k of ['p', 'lead']) { const l = c.q.filter(n => this.byN.get(n)[k]); if (l.length) return l; } return c.q; }

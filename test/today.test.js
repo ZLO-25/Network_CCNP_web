@@ -59,3 +59,6 @@ test('the day the priority questions are finished ends there', () => {
 test('on the exam day only reviews are left, and later the page says that the date has passed', async () => {
   const c = make(); store.record(1, true); await on(t + 30, () => { assert.deepEqual(keys(c), ['review']); assert.ok(!c.plan.now.past); }); await on(t + 31, () => assert.ok(c.plan.now.past));
 });
+test('the day the last question is answered does not swap the short mock exam for the full one', async () => {
+  const c = make(); for (const n of c.plan.pri) store.record(n, true); await on(t + 20, () => { const l = c.plan.rest; l.slice(0, -1).forEach(n => { store.record(n, true); store.s.q[n].first--; }); const e = () => shift(c).steps.find(s => s.k === 'exam')?.num; assert.equal(e(), 30); store.record(l.at(-1), true); assert.equal(e(), 30); assert.ok(shift(c).steps.find(s => s.k === 'ticket').done); });
+});
