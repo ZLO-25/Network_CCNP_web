@@ -2,6 +2,7 @@
 // Without "^" the whole line is the key (several may coexist). Parameters: <ip> <n:a-b> <w> <if> <line> <vlans>
 import { isIp, ifLong } from './util.js';
 const S = s => s.trim().split('\n').map(x => x.trim()).filter(Boolean);
+const cross = (...l) => l.reduce((a, b) => a.flatMap(x => b.map(y => (x + ' ' + y).trim()))); // every combination of the parts
 export const G = {
   config: S(`
 hostname ^ <w>
@@ -23,16 +24,21 @@ ip route <ip> <ip> <ip> <n:1-255>
 ip route <ip> <ip> <ip> track <n:1-1000>
 ip route <ip> <ip> <ip> <n:1-255> track <n:1-1000>
 ip route <ip> <ip> <if>
+ip route <ip> <ip> <if> <n:1-255>
+ip route <ip> <ip> <if> track <n:1-1000>
 ip route <ip> <ip> <if> <ip>
+ip route <ip> <ip> <if> <ip> <n:1-255>
+ip route <ip> <ip> <if> <ip> track <n:1-1000>
+ip route <ip> <ip> <if> <ip> <n:1-255> track <n:1-1000>
 ip route vrf <w> <ip> <ip> <ip>
+ip route vrf <w> <ip> <ip> <ip> <n:1-255>
 ip route vrf <w> <ip> <ip> <ip> global
+ip route vrf <w> <ip> <ip> <if>
+ip route vrf <w> <ip> <ip> <if> <ip>
+ip access-list resequence <w> <n:1-2147483647> <n:1-2147483647>
 ip access-list extended <w>
 ip access-list standard <w>
-access-list <n:1-199> <line>
-ip prefix-list <w> permit <w>
-ip prefix-list <w> seq <n:1-9999> permit <w>
-ip prefix-list <w> deny <w>
-ip prefix-list <w> permit <w> le <n:0-32>
+access-list <n:1-2699> <line>
 route-map <w>
 route-map <w> permit <n:0-65535>
 route-map <w> deny <n:0-65535>
@@ -43,6 +49,7 @@ ip nat inside source list <w> ^ interface <if>
 ip nat inside source list <w> ^ pool <w>
 ip nat inside source list <w> ^ pool <w> overload
 ip nat inside source static <ip> <ip>
+ip nat inside source static <ip> <ip> extendable
 ip ssh version ^ <n:1-2>
 ip ssh time-out ^ <n:1-120>
 ip http server
@@ -52,6 +59,7 @@ ip http secure-port ^ <n:1-65535>
 ip http authentication ^ local
 ip http authentication ^ aaa
 ip sla <n:1-2147483647>
+ip sla schedule <n:1-2147483647> ^ start-time now
 ip sla schedule <n:1-2147483647> ^ life forever start-time now
 ip sla schedule <n:1-2147483647> ^ start-time now life forever
 ip sla responder
@@ -61,21 +69,45 @@ track <n:1-1000> ip sla <n:1-2147483647>
 track <n:1-1000> ip sla <n:1-2147483647> reachability
 track <n:1-1000> ip sla <n:1-2147483647> state
 track <n:1-1000> interface <if> line-protocol
+track <n:1-1000> interface <if> ip routing
+ip as-path access-list <n:1-500> permit <line>
+ip as-path access-list <n:1-500> deny <line>
 crypto key generate rsa
 crypto key generate rsa modulus <n:360-4096>
+crypto key generate rsa modulus <n:360-4096> label <w>
+crypto key generate rsa label <w> modulus <n:360-4096>
 crypto key generate rsa general-keys modulus <n:360-4096>
+crypto key generate rsa general-keys label <w> modulus <n:360-4096>
+crypto key zeroize rsa
 username <w> ^ secret <line>
 username <w> ^ password <line>
+username <w> ^ privilege <n:0-15>
 username <w> ^ privilege <n:0-15> secret <line>
 username <w> ^ privilege <n:0-15> password <line>
 username <w> ^ algorithm-type scrypt secret <line>
 username <w> ^ privilege <n:0-15> algorithm-type scrypt secret <line>
 enable secret ^ <line>
 enable password ^ <line>
-enable algorithm-type scrypt secret <line>
+enable algorithm-type ^ scrypt secret <line>
 service password-encryption
-service timestamps log datetime
-service timestamps log datetime msec
+service timestamps log ^ datetime
+service timestamps log ^ datetime msec
+service timestamps log ^ datetime localtime
+service timestamps log ^ datetime msec localtime
+service timestamps log ^ datetime localtime msec
+service timestamps log ^ datetime msec show-timezone
+service timestamps log ^ datetime msec localtime show-timezone
+service timestamps log ^ datetime localtime show-timezone msec
+service timestamps log ^ datetime msec year
+service timestamps debug ^ datetime
+service timestamps debug ^ datetime msec
+service timestamps debug ^ datetime localtime
+service timestamps debug ^ datetime msec localtime
+service timestamps debug ^ datetime localtime msec
+service timestamps debug ^ datetime msec show-timezone
+service timestamps debug ^ datetime msec localtime show-timezone
+service timestamps debug ^ datetime localtime show-timezone msec
+service timestamps debug ^ datetime msec year
 aaa new-model
 aaa authentication login <w> ^ <line>
 aaa authorization exec <w> ^ <line>
@@ -97,6 +129,11 @@ spanning-tree vlan <vlans> root secondary
 spanning-tree portfast default
 spanning-tree portfast bpduguard default
 spanning-tree portfast bpdufilter default
+spanning-tree portfast edge default
+spanning-tree portfast edge bpduguard default
+errdisable recovery cause bpduguard
+errdisable recovery cause all
+errdisable recovery interval ^ <n:30-86400>
 vtp domain ^ <w>
 vtp mode ^ server
 vtp mode ^ client
@@ -111,6 +148,7 @@ monitor session <n:1-66> source vlan <vlans>
 monitor session <n:1-66> source vlan <vlans> rx
 monitor session <n:1-66> source remote vlan <n:1-4094>
 monitor session <n:1-66> destination interface ^ <if>
+monitor session <n:1-66> destination interface ^ <if> encapsulation replicate
 monitor session <n:1-66> destination remote vlan ^ <n:1-4094>
 monitor session <n:1-66> filter vlan ^ <vlans>
 monitor session <n:1-66> type erspan-source
@@ -132,6 +170,7 @@ ntp master ^ <n:1-15>
 ntp access-group peer ^ <w>
 ntp access-group serve-only ^ <w>
 logging host <ip>
+logging <ip>
 logging trap ^ <w>
 logging buffered ^ <line>
 logging console ^ <w>
@@ -141,13 +180,15 @@ flow exporter <w>
 flow monitor <w>
 event manager applet <w>
 netconf-yang
+netconf-yang ssh port ^ <n:1-65535>
 restconf
 snmp-server community <w> ro
 snmp-server community <w> rw
 snmp-server host <ip> <line>
 key chain <w>
 cdp run
-lldp run`),
+lldp run`).concat(cross(['ip prefix-list <w>', 'ip prefix-list <w> seq <n:1-4294967294>'], ['permit <w>', 'deny <w>'], ['', 'ge <n:1-32>', 'le <n:1-32>', 'ge <n:1-32> le <n:1-32>']),
+    cross(['ip nat inside source static'], ['tcp', 'udp'], ['<ip> <n:1-65535>'], ['<ip> <n:1-65535>', 'interface <if> <n:1-65535>'], ['', 'extendable'])),
   if: S(`
 description ^ <line>
 shutdown
@@ -179,6 +220,7 @@ spanning-tree portfast
 spanning-tree portfast trunk
 spanning-tree portfast edge
 spanning-tree portfast edge trunk
+spanning-tree portfast disable
 spanning-tree bpduguard ^ enable
 spanning-tree bpduguard ^ disable
 spanning-tree bpdufilter ^ enable
@@ -214,6 +256,8 @@ standby <n:0-4095> ip ^ <ip>
 standby <n:0-4095> priority ^ <n:0-255>
 standby <n:0-4095> preempt
 standby <n:0-4095> preempt delay minimum ^ <n:0-3600>
+standby <n:0-4095> preempt delay minimum ^ <n:0-3600> reload <n:0-3600>
+standby <n:0-4095> preempt delay reload ^ <n:0-3600>
 standby <n:0-4095> track <n:1-1000> decrement ^ <n:1-255>
 standby <n:0-4095> track <n:1-1000>
 standby <n:0-4095> authentication ^ <line>
@@ -251,6 +295,9 @@ network <ip> <ip> area <w>
 passive-interface <if>
 passive-interface default
 area <w> range <ip> <ip>
+area <w> range <ip> <ip> advertise
+area <w> range <ip> <ip> not-advertise
+area <w> range <ip> <ip> cost <n:0-16777215>
 area <w> stub
 area <w> stub no-summary
 area <w> nssa
@@ -260,6 +307,10 @@ area <w> authentication message-digest
 auto-cost reference-bandwidth ^ <n:1-4294967>
 default-information originate
 default-information originate always
+redistribute connected
+redistribute connected subnets
+redistribute static
+redistribute static subnets
 log-adjacency-changes
 maximum-paths ^ <n:1-32>`),
   eigrp: S(`
@@ -287,10 +338,23 @@ neighbor <ip> route-map <w> out
 neighbor <ip> activate
 network <ip> mask <ip>
 network <ip>
+redistribute connected
+redistribute static
+redistribute ospf <n:1-65535>
 address-family ipv4 unicast
-address-family ipv4
-exit-address-family
-no synchronization`),
+address-family ipv4`),
+  bgpaf: S(`
+neighbor <ip> activate
+neighbor <ip> next-hop-self
+neighbor <ip> weight ^ <n:0-65535>
+neighbor <ip> route-map <w> in
+neighbor <ip> route-map <w> out
+network <ip> mask <ip>
+network <ip>
+redistribute connected
+redistribute static
+redistribute ospf <n:1-65535>
+exit-address-family`),
   line: S(`
 login
 login local
@@ -309,6 +373,7 @@ transport output ^ none
 exec-timeout ^ <n:0-35791> <n:0-2147483>
 exec-timeout ^ <n:0-35791>
 access-class <w> in
+access-class <w> in vrf-also
 access-class <w> out
 logging synchronous
 privilege level ^ <n:0-15>`),
@@ -321,11 +386,16 @@ remark <line>`),
   routemap: S(`
 match ip address prefix-list ^ <w>
 match ip address ^ <w>
+match as-path ^ <n:1-500>
 set local-preference ^ <n:0-4294967295>
 set metric ^ <n:0-4294967295>
 set weight ^ <n:0-65535>
 set as-path prepend ^ <line>
-set ip next-hop ^ <ip>`),
+set ip next-hop ^ <ip>
+set origin ^ igp
+set origin ^ incomplete
+set community ^ <line>
+description ^ <line>`),
   sla: S(`
 icmp-echo ^ <ip>
 icmp-echo ^ <ip> source-interface <if>
@@ -342,7 +412,13 @@ rd ^ <w>
 route-target export <w>
 route-target import <w>
 route-target both <w>
+description ^ <line>
 address-family ipv4
+address-family ipv4 unicast`),
+  vrfaf: S(`
+route-target export <w>
+route-target import <w>
+route-target both <w>
 exit-address-family`),
   erspan: S(`
 source interface <if>
@@ -370,16 +446,8 @@ match dscp <line>
 match protocol <w>
 description ^ <line>`),
   policymap: S(`class <w>`),
-  pclass: S(`
-police ^ <n:8000-10000000000>
-police ^ <n:8000-10000000000> conform-action transmit exceed-action drop
-police ^ <n:8000-10000000000> <n:1000-512000000> conform-action transmit exceed-action drop
-police ^ <n:8000-10000000000> conform-action transmit exceed-action transmit
-police ^ <n:8000-10000000000> conform-action transmit exceed-action transmit violate-action drop
-police ^ cir <n:8000-10000000000>
-police ^ cir <n:8000-10000000000> conform-action transmit exceed-action drop
-police ^ rate <n:1-10000000> pps
-police ^ rate <n:1-10000000> pps conform-action transmit exceed-action drop
+  pclass: cross(['police ^'], ['<n:8000-10000000000>', '<n:8000-10000000000> <n:1000-512000000>', '<n:8000-10000000000> <n:1000-512000000> <n:1000-512000000>', 'cir <n:8000-10000000000>', 'cir <n:8000-10000000000> bc <n:1000-512000000>', 'cir <n:8000-10000000000> bc <n:1000-512000000> be <n:1000-512000000>', 'rate <n:1-10000000> pps'],
+    ['', ...cross(['conform-action'], ['transmit', 'drop'], ['', ...cross(['exceed-action'], ['transmit', 'drop'], ['', 'violate-action transmit', 'violate-action drop'])])]).concat(S(`
 set dscp ^ <w>
 set ip dscp ^ <w>
 priority ^ <n:8-10000000>
@@ -388,7 +456,8 @@ bandwidth ^ <n:8-10000000>
 bandwidth ^ percent <n:1-100>
 shape average ^ <n:8000-10000000000>
 fair-queue
-class <w>`),
+class <w>`)),
+  police: cross(['conform-action ^', 'exceed-action ^', 'violate-action ^'], ['transmit', 'drop']),
   cp: S(`service-policy input ^ <w>
 service-policy output ^ <w>`),
   frecord: S(`
@@ -446,8 +515,8 @@ key ^ <line>`),
   keychain: S(`key <n:0-2147483647>
 key-string ^ <line>`),
 };
-export const MODE = { config: 'config', if: 'config-if', vlan: 'config-vlan', ospf: 'config-router', eigrp: 'config-router', bgp: 'config-router', line: 'config-line', acl: 'config-ext-nacl', routemap: 'config-route-map', sla: 'config-ip-sla', track: 'config-track', vrf: 'config-vrf', erspan: 'config-mon-erspan-src', erspansub: 'config-mon-erspan-src-dst', classmap: 'config-cmap', policymap: 'config-pmap', pclass: 'config-pmap-c', cp: 'config-cp', frecord: 'config-flow-record', fexporter: 'config-flow-exporter', fmonitor: 'config-flow-monitor', eem: 'config-applet', radius: 'config-radius-server', radgroup: 'config-sg-radius', keychain: 'config-keychain' };
-export const ENTER = [[/^interface /, 'if'], [/^vlan /, 'vlan'], [/^router ospf /, 'ospf'], [/^router eigrp /, 'eigrp'], [/^router bgp /, 'bgp'], [/^line /, 'line'], [/^ip access-list /, 'acl'], [/^route-map /, 'routemap'], [/^ip sla \d+$/, 'sla'], [/^track \d+ /, 'track'], [/^(vrf definition|ip vrf) /, 'vrf'], [/^monitor session \d+ type /, 'erspan'], [/^class-map /, 'classmap'], [/^policy-map /, 'policymap'], [/^control-plane$/, 'cp'], [/^flow record /, 'frecord'], [/^flow exporter /, 'fexporter'], [/^flow monitor /, 'fmonitor'], [/^event manager applet /, 'eem'], [/^radius server /, 'radius'], [/^aaa group server radius /, 'radgroup'], [/^key chain /, 'keychain']];
+export const MODE = { config: 'config', if: 'config-if', vlan: 'config-vlan', ospf: 'config-router', eigrp: 'config-router', bgp: 'config-router', bgpaf: 'config-router-af', line: 'config-line', acl: 'config-ext-nacl', routemap: 'config-route-map', sla: 'config-ip-sla', track: 'config-track', vrf: 'config-vrf', vrfaf: 'config-vrf-af', erspan: 'config-mon-erspan-src', erspansub: 'config-mon-erspan-src-dst', classmap: 'config-cmap', policymap: 'config-pmap', pclass: 'config-pmap-c', police: 'config-pmap-c-police', cp: 'config-cp', frecord: 'config-flow-record', fexporter: 'config-flow-exporter', fmonitor: 'config-flow-monitor', eem: 'config-applet', radius: 'config-radius-server', radgroup: 'config-sg-radius', keychain: 'config-keychain' };
+export const ENTER = [[/^interface /, 'if'], [/^vlan /, 'vlan'], [/^router ospf /, 'ospf'], [/^router eigrp /, 'eigrp'], [/^router bgp /, 'bgp'], [/^line /, 'line'], [/^ip access-list (standard|extended) /, 'acl'], [/^route-map /, 'routemap'], [/^ip sla \d+$/, 'sla'], [/^track \d+ /, 'track'], [/^(vrf definition|ip vrf) /, 'vrf'], [/^monitor session \d+ type /, 'erspan'], [/^class-map /, 'classmap'], [/^policy-map /, 'policymap'], [/^control-plane$/, 'cp'], [/^flow record /, 'frecord'], [/^flow exporter /, 'fexporter'], [/^flow monitor /, 'fmonitor'], [/^event manager applet /, 'eem'], [/^radius server /, 'radius'], [/^aaa group server radius /, 'radgroup'], [/^key chain /, 'keychain']];
 const IFS = `show running-config
 show running-config interface <if>
 show startup-config
@@ -458,12 +527,20 @@ show ip interface brief
 show interfaces
 show interfaces <if>
 show interfaces <if> switchport
+show interfaces switchport
+show ip interface
+show ip interface <if>
+show mac address-table
+show mac address-table interface <if>
+show mac address-table vlan <n:1-4094>
 show interfaces status
 show interfaces status err-disabled
 show interfaces trunk
+show interfaces <if> trunk
 show interfaces description
 show vlan
 show vlan brief
+show vlan id <n:1-4094>
 show vtp status
 show cdp neighbors
 show etherchannel summary
@@ -471,6 +548,7 @@ show lacp neighbor
 show spanning-tree
 show spanning-tree vlan <n:1-4094>
 show spanning-tree root
+show spanning-tree interface <if>
 show spanning-tree summary
 show errdisable recovery
 show standby
@@ -484,6 +562,7 @@ show ip route bgp
 show ip route static
 show ip route connected
 show ip route vrf <w>
+show ip route vrf <w> <ip>
 show ip vrf
 show vrf
 show ip protocols
@@ -496,11 +575,18 @@ show ip ospf database
 show ip bgp
 show ip bgp <ip>
 show ip bgp summary
+show bgp ipv4 unicast
+show bgp ipv4 unicast summary
 show ip bgp neighbors
+show ip bgp neighbors <ip>
+show ip bgp neighbors <ip> advertised-routes
+show ip bgp neighbors <ip> routes
 show ip nat translations
 show ip nat statistics
 show access-lists
+show access-lists <w>
 show ip access-lists
+show ip access-lists <w>
 show arp
 show ip arp
 show ip arp vrf <w>
@@ -519,11 +605,16 @@ show ntp associations
 show ip sla configuration
 show ip sla summary
 show ip sla statistics
+show ip sla statistics <n:1-2147483647>
+show ip sla configuration <n:1-2147483647>
 show track
+show track <n:1-1000>
 show track brief
 show flow record
 show flow exporter
 show flow monitor
+show flow monitor <w> cache
+show flow monitor name <w> cache
 show flow interface
 show event manager policy registered
 show netconf-yang status
@@ -537,28 +628,33 @@ configure terminal
 disable
 exit
 logout
-end
 write memory
 write
 copy running-config startup-config
 terminal monitor
 terminal length <n:0-512>
 clear ip nat translation *
-clear ip bgp *
-clear ip bgp <ip>
 clear ip ospf process
+clear ip ospf <n:1-65535> process
 clear logging
+clear counters
+clear ip route *
 ping <ip>
 ping <ip> source <if>
 ping <ip> source <ip>
+ping <ip> repeat <n:1-2147483647>
+ping <ip> repeat <n:1-2147483647> source <if>
+ping <ip> source <if> repeat <n:1-2147483647>
 ping vrf <w> <ip>
+ping vrf <w> <ip> source <if>
 ping <ip> size <n:36-18024> df-bit
 traceroute <ip>
+traceroute <ip> source <if>
 telnet <ip>
 ssh -l <w> <ip>
 event manager run <w>
 undebug all
-${IFS}`);
+${IFS}`).concat(cross(['clear ip bgp', 'clear bgp ipv4 unicast'], ['*', '<ip>'], ['', 'in', 'out', 'soft', 'soft in', 'soft out']));
 
 const COMP = {}; const comp = p => COMP[p] ||= { raw: p, key: (() => { const t = p.split(' '), i = t.indexOf('^'); return i < 0 ? -1 : i; })(), t: p.split(' ').filter(x => x !== '^') };
 function param(t, words, i) { // returns [value, consumed] or null
@@ -566,7 +662,7 @@ function param(t, words, i) { // returns [value, consumed] or null
   if (t === '<ip>') return isIp(w) ? [w, 1] : null;
   if (t === '<w>') return [w, 1];
   if (t === '<line>') return [words.slice(i).join(' '), words.length - i];
-  if (t === '<vlans>') return /^\d+([,-]\d+)*$/.test(w) ? [w, 1] : null;
+  if (t === '<vlans>') return /^\d+(-\d+)?(,\d+(-\d+)?)*$/.test(w) && w.split(',').every(p => { const [a, b = a] = p.split('-').map(Number); return a >= 1 && a <= b && b <= 4094; }) ? [w, 1] : null;
   if (t === '<if>') { let l = ifLong(w); if (l) return [l, 1]; if (words[i + 1] && /^[a-z-]+$/i.test(w) && (l = ifLong(w + words[i + 1]))) return [l, 2]; return null; }
   const m = t.match(/^<n:(\d+)-(\d+)>$/); if (m) return /^\d+$/.test(w) && +w >= +m[1] && +w <= +m[2] ? [String(+w), 1] : null;
   return null;

@@ -13,3 +13,8 @@ const IFT = [['GigabitEthernet', 'Gi'], ['TenGigabitEthernet', 'Te'], ['FastEthe
 export const ifLong = s => { const m = String(s).match(/^([A-Za-z-]+)\s*(\d+(?:\/\d+)*(?:\.\d+)?)$/); if (!m) return null; const w = m[1].toLowerCase(), t = IFT.filter(([l]) => l.toLowerCase().startsWith(w)); return t.length ? t[0][0] + m[2] : null; };
 export const ifShort = s => { for (const [l, a] of IFT) if (s.startsWith(l)) return a + s.slice(l.length); return s; };
 export const pad = (s, n) => String(s).padEnd(n);
+// Access list numbers: true = standard, false = extended, null = not an IP access list
+export const stdAcl = n => (n >= 1 && n <= 99) || (n >= 1300 && n <= 1999) ? true : (n >= 100 && n <= 199) || (n >= 2000 && n <= 2699) ? false : null;
+export const rx = s => String(s).replace(/[.*+?^${}()|[\]\\\/-]/g, '\\$&');
+// "police ..." with the IOS defaults filled in
+export const police = l => { const a = { conform: 'transmit', exceed: 'drop' }; for (const m of l.matchAll(/ (conform|exceed|violate)-action (\S+)/g)) a[m[1]] = m[2]; const head = l.replace(/ (conform|exceed|violate)-action \S+/g, ''); return { ...a, head, rate: +head.match(/\d+/)?.[0], pps: / pps/.test(head), text: `${head} conform-action ${a.conform} exceed-action ${a.exceed}${a.violate ? ' violate-action ' + a.violate : ''}` }; };

@@ -8,7 +8,7 @@ export class LabRun {
   constructor(lab) {
     this.lab = lab; this.net = new Net(lab); this.sessions = new Map();
     this.locked = new Set(lab.devices.filter(d => d.locked).map(d => d.id));
-    lab.init?.(this.net);
+    lab.init?.(this.net); this.net.runApplet = (d, name, b) => this.applet(d, name, b, true);
     this.bootErrors = boot(this.net, lab.cfg || {});
     // Cables that start unplugged are listed in the lab as { cut: true }.
     for (const l of this.net.st.log) l[0].logs.push(stamp() + l[1]);
@@ -30,23 +30,27 @@ export class LabRun {
     }
     return logs;
   }
-  applet(d, name, b) {
+  applet(d, name, b, manual = false) {
     const s = new Session(this.net, d); s.priv = false; const out = [];
-    const acts = b.filter(l => /^action /.test(l)).sort((x, y) => x.split(' ')[1].localeCompare(y.split(' ')[1]));
+    const acts = b.filter(l => /^action /.test(l)).sort((x, y) => { const a = x.split(' ')[1], c = y.split(' ')[1]; return a < c ? -1 : a > c ? 1 : 0; }); // labels sort as text, like IOS
     let failed = false;
     for (const a of acts) {
       const c = a.match(/^action \S+ cli command "?(.+?)"?$/)?.[1], m = a.match(/^action \S+ syslog (?:priority \S+ )?msg "?(.+?)"?$/)?.[1];
+      const put = a.match(/^action \S+ puts "?(.+?)"?$/)?.[1]; if (put && manual) out.push([d.id, put]);
       if (c) { const r = s.run(c); if (r.out.some(x => /^%\s?(Invalid|Incomplete|Ambiguous)/.test(x))) failed = true; }
       if (m) { const l = `${stamp()}%HA_EM-6-LOG: ${name}: ${m}`; d.logs.push(l); out.push([d.id, l]); }
     }
-    d.eemAuto = failed ? null : name; return out;
+    if (manual) d.eemRan = failed ? null : name; else d.eemAuto = failed ? null : name; return out;
   }
-  grade() { const H = helpers(this.net); return this.lab.goals.map(g => { try { return !!g.ok(H, this.net); } catch { return false; } }); }
+  // Grading sends test packets, so the counters and the NAT table are put back afterwards.
+  grade() { return this.net.quiet(() => this.goals()); }
+  goals() { const H = helpers(this.net); return this.lab.goals.map(g => { try { return !!g.ok(H, this.net); } catch { return false; } }); }
   solve() { const errs = []; for (const [id, text] of this.lab.solution) { const s = this.session(id); s.stack = this.net.d(id).kind === 'pc' ? ['pc'] : ['exec']; s.ctx = null; s.sub = null; for (const l of text.split('\n').map(x => x.trim()).filter(Boolean)) { const r = this.exec(id, l); if (r.out.some(x => /^%\s?(Invalid|Incomplete|Ambiguous|Specify|class map|Access VLAN)|^Bad|rejected|^Command/.test(x))) errs.push(`${id}: ${l} -> ${r.out.join(' ')}`); } this.exec(id, 'end'); } return errs; }
 }
 
 import { serve, login } from './cli.js';
 import { parseAcl, aclCheck } from './net.js';
+import { police } from './util.js';
 export function helpers(net) {
   const st = net.st, D = id => net.d(id);
   return {
@@ -73,6 +77,7 @@ export function helpers(net) {
     stp: (id, v) => st.stp.get(v)?.info.get(id), stpPort: (id, v, p) => st.stp.get(v)?.ports.get(id + '|' + p),
     ntp: id => net.ntp(D(id)), sla: (id, n) => st.sla.get(id + '|' + n), track: (id, n) => st.track.get(id + '|' + n),
     errdis: (id, p) => net.errdis.has(id + '|' + p), rec: (id, n) => st.rec.has(id + '|' + n),
+    police: (id, map, cls) => { const b = D(id).s.get('policy-map ' + map) || [], i = b.indexOf('class ' + cls); if (i < 0) return null; for (let j = i + 1; b[j] && !/^class /.test(b[j]); j++) if (/^police /.test(b[j])) return police(b[j]); return null; },
     acl: (id, name, pkt) => { const R = parseAcl(D(id), name); return R ? aclCheck(R, pkt)?.act === 'permit' : null; },
   };
 }

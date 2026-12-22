@@ -14,7 +14,7 @@ export class Term {
   paint() { this.out.innerHTML = this.buf.get(this.id).slice(-600).map(l => typeof l === 'object' ? `<div class="cmd"><span>${esc(l.p)}</span>${esc(l.c)}</div>` : `<div class="${/^(\*|%)?\w{3}\s+\d+ [\d:.]+: %/.test(l.slice(1)) || /^\*\w{3} /.test(l) ? 'log' : /^%|^\s*\^$/.test(l) ? 'err' : ''}">${esc(l) || '&nbsp;'}</div>`).join(''); this.prompt(); this.out.scrollTop = this.out.scrollHeight; }
   prompt() { $(this.root, '.in span').textContent = this.s.prompt; this.inp.type = this.s.asking?.secret ? 'password' : 'text'; }
   add(id, lines) { const b = this.buf.get(id); if (!b) return; b.push(...lines); if (id !== this.id) $(this.root, `.tabs [data-d="${id}"]`)?.classList.add('new'); }
-  enter(line) { const secret = !!this.s.asking?.secret; const r = this.run.exec(this.id, line); this.add(this.id, [{ p: r.prompt, c: secret ? '' : line }, ...r.out]); for (const [d, l] of r.logs) this.add(d, [l]); this.hi.delete(this.id); this.paint(); if (r.keep) this.inp.value = r.keep; this.cb.onRun?.(r, line); }
+  enter(line) { const secret = !!this.s.asking?.secret; let r; try { r = this.run.exec(this.id, line); } catch (e) { console.error(e); r = { prompt: this.s.prompt, out: ['% 模擬器處理這行時出錯，設定沒有完成。請換個寫法，或重設 LAB。'], logs: [] }; } this.add(this.id, [{ p: r.prompt, c: secret ? '' : line }, ...r.out]); for (const [d, l] of r.logs) this.add(d, [l]); this.hi.delete(this.id); this.paint(); if (r.keep) this.inp.value = r.keep; this.cb.onRun?.(r, line); }
   log(logs) { for (const [d, l] of logs) this.add(d, [l]); this.paint(); }
   key(e) {
     const v = this.inp.value, H = this.s.hist;
