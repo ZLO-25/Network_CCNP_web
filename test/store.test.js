@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-const mem = new Map(); globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+const mem = new Map(); globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: k => mem.delete(k) };
 const { store, today, valid, Plan } = await import('../js/store.js');
 const t = today(), on = async (day, f) => { const real = Date.now; Date.now = () => real() + (day - t) * 864e5; try { return f(); } finally { Date.now = real; } };
 const known = () => true;
@@ -45,3 +45,12 @@ test('undo never loses the state it replaces', async () => {
   const at = store.replaced[0].at; assert.ok(store.undo(at)); assert.equal(Object.keys(store.s.q).length, 3); assert.equal(store.replaced.length, 1); assert.equal(store.replaced[0].lab, 1); store.undo(store.replaced[0].at); assert.ok(store.s.q[9] && store.s.lab.hsrp); assert.equal(store.replaced[0].q, 3);
 });
 test('a backup with an odd date is repaired', () => { store.reset(); const v = JSON.parse(store.export()); v.exam = 6000000; store.import(JSON.stringify(v), known); assert.equal(store.s.exam, t + 30); });
+test('the first version\'s undo copy and a running exam are kept', () => {
+  mem.clear(); store.load(); store.reset(); const v = JSON.parse(store.export()); v.q = { 5: { s: 1, due: t, ok: 1, bad: 0, last: 1, first: t } }; mem.set('noc-progress-v1-before', JSON.stringify(v)); store.load(); store.load(); assert.deepEqual(store.replaced.map(x => x.q), [1]);
+  store.s.running = { id: 5, list: [1], ans: { 1: ['A'] }, flag: {}, i: 0, end: 9 }; store.save(); assert.ok(store.reset()); assert.equal(store.replaced[0].running, true); store.undo(store.replaced[0].at); assert.deepEqual(store.s.running.ans, { 1: ['A'] });
+});
+test('with storage full nothing is reset, and saving gives up old copies first', () => {
+  mem.clear(); store.load(); store.reset(); store.record(1, true); store.reset(); store.record(2, true); const set = localStorage.setItem; let room = 0;
+  localStorage.setItem = (k, x) => { if (/replaced/.test(k) && x.length > room) throw Error('full'); set(k, x); }; try { assert.equal(store.reset(), false); assert.ok(store.s.q[2]); assert.equal(store.replaced.length, 1); } finally { localStorage.setItem = set; }
+  let n = 0; localStorage.setItem = (k, x) => { if (!/replaced/.test(k) && !n++) throw Error('full'); set(k, x); }; try { store.record(3, true); } finally { localStorage.setItem = set; } assert.ok(JSON.parse(mem.get('noc-progress-v1')).q[3]); assert.equal(store.replaced.length, 0);
+});

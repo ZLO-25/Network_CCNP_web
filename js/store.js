@@ -8,13 +8,14 @@ const FAR = 730; // an exam date further away than this is a typing error
 export const repair = v => { const t = today(); if (v && typeof v === 'object') { if (int(v.start) && v.start > t + 1) v.start = t; if (int(v.exam) && v.exam > t + FAR) v.exam = t + 30; } return v; };
 // Before a restore or a reset, the current state joins the last three that were replaced. An empty state is not worth keeping.
 const OLD = KEY + '-replaced', olds = () => { let l = null; try { l = JSON.parse(localStorage.getItem(OLD)); } catch { /* none */ } return Array.isArray(l) ? l.filter(x => int(x?.at) && valid(x.s)) : []; };
-const keepOlds = l => { for (let k = Math.min(3, l.length); k >= 0; k--) try { localStorage.setItem(OLD, JSON.stringify(l.slice(0, k))); return; } catch { /* no room: keep fewer */ } };
-const aside = (l = olds()) => { if (S && (Object.keys(S.q).length || Object.keys(S.lab).length || S.exams.length)) l = [{ at: Date.now(), s: S }, ...l]; keepOlds(l); };
+// Returns false when even one copy does not fit; the older copies then stay as they were.
+const keepOlds = l => { if (!l.length) { try { localStorage.removeItem(OLD); } catch { /* storage is blocked */ } return true; } for (let k = Math.min(3, l.length); k; k--) try { localStorage.setItem(OLD, JSON.stringify(l.slice(0, k))); return true; } catch { /* no room: keep fewer */ } return false; };
+const aside = (l = olds()) => { if (S && (Object.keys(S.q).length || Object.keys(S.lab).length || S.exams.length || S.running)) l = [{ at: Date.now(), s: S }, ...l]; return keepOlds(l); };
 export const store = {
   onFail: null, onSync: null,
-  load() { last = read(); let v = null; try { v = JSON.parse(last); } catch { /* handled below */ } repair(v); if (last && !valid(v)) { try { localStorage.setItem(KEY + '-damaged', last); } catch { /* no room for a copy */ } v = null; } S = { ...fresh(), ...v }; return S; },
+  load() { last = read(); let v = null; try { v = JSON.parse(last); } catch { /* handled below */ } repair(v); this.legacy(); if (last && !valid(v)) { try { localStorage.setItem(KEY + '-damaged', last); } catch { /* no room for a copy */ } v = null; } S = { ...fresh(), ...v }; return S; },
   get s() { return S || this.load(); },
-  save() { const t = JSON.stringify(S); try { localStorage.setItem(KEY, t); last = t; } catch { if (!warned) { warned = true; this.onFail?.(); } } },
+  save() { const t = JSON.stringify(S); try { localStorage.setItem(KEY, t); last = t; } catch { const l = olds(); if (l.length) { keepOlds(l.slice(0, -1)); if (olds().length < l.length) return this.save(); } if (!warned) { warned = true; this.onFail?.(); } } },
   // Another tab may have written since: take its version first, but keep the exam object that a view may be holding.
   sync() { const t = read(); if (!S || !t || t === last) return false; let v; try { v = JSON.parse(t); } catch { return false; } if (!valid(v)) return false; const run = S.running; last = t; S = { ...fresh(), ...v }; if (run && S.running?.id === run.id) S.running = Object.assign(run, S.running); return true; },
   // ok: true | false. A question moves up one step only when it was new or due.
@@ -32,11 +33,14 @@ export const store = {
   unguess(n) { this.sync(); const r = S.q[n]; if (r) { r.s = 1; r.due = today() + 1; r.wrong = r.pw || 0; this.save(); } },
   lab(id, v) { this.sync(); S.lab[id] = { ...S.lab[id], ...v }; this.save(); },
   export() { return JSON.stringify(S, null, 1); },
-  import(text, known) { const v = repair(JSON.parse(text)); if (!valid(v)) throw Error('format'); for (const n of Object.keys(v.q)) if (!known(+n)) delete v.q[n]; if (v.running && !v.running.list.every(known)) v.running = null; aside(); S = { ...fresh(), ...v }; this.save(); },
-  reset() { aside(); S = fresh(); this.save(); },
-  get replaced() { return olds().map(x => ({ at: x.at, q: Object.keys(x.s.q).length, lab: Object.values(x.s.lab || {}).filter(l => l.done).length, exams: (x.s.exams || []).length })); },
+  import(text, known) { const v = repair(JSON.parse(text)); if (!valid(v)) throw Error('format'); for (const n of Object.keys(v.q)) if (!known(+n)) delete v.q[n]; if (v.running && !v.running.list.every(known)) v.running = null; if (!aside()) return false; S = { ...fresh(), ...v }; this.save(); return true; },
+  // reset, import and undo return false, and change nothing, when the current state cannot be kept.
+  reset() { if (!aside()) return false; S = fresh(); this.save(); return true; },
+  // The undo copy of the first version joins the list.
+  legacy() { const K = KEY + '-before'; try { const v = JSON.parse(localStorage.getItem(K)); if (valid(repair(v)) && !keepOlds([{ at: v.start * 864e5, s: v }, ...olds()].sort((a, b) => b.at - a.at))) return; localStorage.removeItem(K); } catch { /* none */ } },
+  get replaced() { return olds().map(x => ({ at: x.at, q: Object.keys(x.s.q).length, lab: Object.values(x.s.lab || {}).filter(l => l.done).length, exams: (x.s.exams || []).length, running: !!x.s.running })); },
   // Swaps the state replaced at that moment with the current one.
-  undo(at) { const l = olds(), x = l.find(o => o.at === at); if (!x) return false; aside(l.filter(o => o !== x)); S = { ...fresh(), ...repair(x.s) }; this.save(); return true; },
+  undo(at) { const l = olds(), x = l.find(o => o.at === at); if (!x) return false; if (!aside(l.filter(o => o !== x))) return false; S = { ...fresh(), ...repair(x.s) }; this.save(); return true; },
 };
 const lastLook = n => S.exam - 1 - n % 4;
 globalThis.addEventListener?.('storage', e => { if (e.key === KEY && store.sync()) store.onSync?.(); });
