@@ -81,3 +81,19 @@ export function helpers(net) {
     acl: (id, name, pkt) => { const R = parseAcl(D(id), name); return R ? aclCheck(R, pkt)?.act === 'permit' : null; },
   };
 }
+
+// ---------- Guided run ----------
+// The solution as [device, line] pairs.
+export const steps = lab => lab.solution.flatMap(([d, t]) => t.split('\n').map(x => x.trim()).filter(Boolean).map(c => [d, c]));
+// Where a console is: its modes, the block it is in, and whether it waits for an answer or has lost its privileges.
+export const spot = s => s.stack.join('/') + '|' + (s.ctx?.many || [s.ctx?.h || '']).join() + (/pclass|police/.test(s.stack) ? '|' + s.cls : '') + (s.asking ? '|?' : '') + (s.priv ? '' : '|>');
+// For every line of the solution: the place it must be typed in, and the lines that lead there from the exec prompt.
+export function places(lab) {
+  const run = new LabRun(lab), at = new Map(), out = [];
+  for (const [d, c] of steps(lab)) { const s = run.session(d), was = spot(s), way = at.get(d) || []; const o = { spot: was, way }; out.push(o); run.exec(d, c); o.then = spot(s); const n = s.stack.length; if (spot(s) !== was) at.set(d, /^(exit.*|end)$/.test(c) || (n === 2 && way.length) ? way.slice(0, n - 1) : [...way.slice(0, Math.max(0, n - 2)), c]); }
+  return out;
+}
+// The lines that bring a console from wherever it is to one of those places. An open question is dropped first.
+export const back = (s, way) => { s.asking = null; return [...(s.stack.length > 1 ? ['end'] : []), ...(s.priv ? [] : ['enable']), ...way]; };
+// Did this line do the step? Typed from another place, it counts only when the console ends up where the step leads.
+export const did = (s, at, lost) => !lost || spot(s) === at.then;

@@ -6,7 +6,7 @@ export class Canvas {
   // nodes: {id,kind,x,y,w,h,label,model,ports}, links: {a,b,style,ea,eb,cut}
   constructor(host, { view, zones = [], nodes, links, onNode, onLink, label }) {
     this.host = host; this.nodes = new Map(nodes.map(n => [n.id, n])); this.links = links; this.zones = zones; this.view = view; this.run = 0;
-    host.innerHTML = `<svg class="topo" viewBox="${view.length > 2 ? view.join(' ') : `0 0 ${view[0]} ${view[1]}`}" preserveAspectRatio="xMidYMid meet" role="group" aria-label="${esc(label || 'topology')}">${DEFS}<g class="zones"></g><g class="links"></g><g class="nodes"></g><g class="fx"></g></svg>`;
+    host.innerHTML = `<svg class="topo" viewBox="${view.length > 2 ? view.join(' ') : `0 0 ${view[0]} ${view[1]}`}" preserveAspectRatio="xMidYMid meet" role="group" aria-label="${esc(label || 'topology')}">${DEFS}<g class="zones"></g><g class="links"></g><g class="nodes"></g><g class="calls"></g><g class="fx"></g></svg>`;
     this.svg = host.firstElementChild; this.draw();
     const act = e => { const n = e.target.closest('[data-node]'), l = e.target.closest('[data-link]'); if (n && onNode) onNode(n.dataset.node, e); else if (l && onLink) onLink(+l.dataset.link, e); };
     this.svg.addEventListener('click', act); this.svg.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(e); } });
@@ -32,6 +32,18 @@ export class Canvas {
     if (!ids?.length) { this.svg.setAttribute('viewBox', `0 0 ${this.view[0]} ${this.view[1]}`); return; }
     const N = ids.map(i => this.nodes.get(i)).filter(Boolean); let x0 = Math.min(...N.map(n => n.x - (n.w || 60) / 2)) - 36, x1 = Math.max(...N.map(n => n.x + (n.w || 60) / 2)) + 36, y0 = Math.min(...N.map(n => n.y - n.h / 2)) - 70, y1 = Math.max(...N.map(n => n.y + n.h / 2)) + 60;
     const w = Math.max(520, x1 - x0), h = Math.max(320, y1 - y0); const cx = Math.min(Math.max((x0 + x1) / 2, w / 2), Math.max(w / 2, this.view[0] - w / 2)), cy = Math.min(Math.max((y0 + y1) / 2, h / 2), Math.max(h / 2, this.view[1] - h / 2)); this.svg.setAttribute('viewBox', `${cx - w / 2} ${cy - h / 2} ${w} ${h}`);
+  }
+  // A speech bubble above one device: the next thing to do. Pressing it runs act.
+  call(id, head, text, act) {
+    const n = this.nodes.get(id), g = this.svg.querySelector('.calls'); if (!n) { g.innerHTML = ''; return; }
+    const wide = t => [...t].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 15 : 8.2), 0), w = Math.max(wide(head), wide(text)) + 30, h = 52, half = m => (m.w || m.h * 1.24) / 2;
+    // Above the device if that hides no other device, else below, to its left or to its right.
+    const mid = Math.min(Math.max(n.x, w / 2 + 6), this.view[0] - w / 2 - 6), side = half(n) + 24 + w / 2, at = [[mid, n.y - n.h / 2 - 13 - h, 'S'], [mid, n.y + n.h / 2 + 43, 'N'], [n.x - side, n.y - h / 2, 'E'], [n.x + side, n.y - h / 2, 'W']];
+    const free = ([x, y]) => x >= w / 2 && x <= this.view[0] - w / 2 && y >= 0 && y + h <= this.view[1] && ![...this.nodes.values()].some(m => m !== n && Math.abs(m.x - x) < half(m) + w / 2 && y < m.y + m.h / 2 + 26 && y + h > m.y - m.h / 2);
+    const [x, top, to] = at.find(free) || at[0], tip = n.x - x, a = w / 2, k = (d, p) => d === to ? p : '';
+    const box = `M${8 - a} 0${k('N', `H${tip - 9}L${tip} -11L${tip + 9} 0`)}H${a - 8}q8 0 8 8${k('E', `V${h / 2 - 9}L${a + 11} ${h / 2}L${a} ${h / 2 + 9}`)}V${h - 8}q0 8-8 8${k('S', `H${tip + 9}L${tip} ${h + 11}L${tip - 9} ${h}`)}H${8 - a}q-8 0-8-8${k('W', `V${h / 2 + 9}L${-a - 11} ${h / 2}L${-a} ${h / 2 - 9}`)}V8q0-8 8-8z`;
+    g.innerHTML = `<rect class="ring" x="${n.x - half(n) - 9}" y="${n.y - n.h / 2 - 9}" width="${half(n) * 2 + 18}" height="${n.h + 38}" rx="8"/><g class="call" tabindex="0" role="button" aria-label="${esc(head)}：${esc(text)}" transform="translate(${x} ${top})"><path d="${box}"/><text class="h" y="20">${esc(head)}</text><text y="40">${esc(text)}</text></g>`;
+    const b = g.querySelector('.call'); b.onclick = e => { e.stopPropagation(); act(); }; b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); act(); } };
   }
   clear() { this.run++; this.svg.querySelector('.fx').innerHTML = ''; this.svg.querySelectorAll('.node.dim,.node.lit').forEach(e => e.classList.remove('dim', 'lit')); }
   // Moves one packet along node ids; resolves when it arrives. kind: ok | bad | ctl
